@@ -34,7 +34,7 @@ const paid = (
   .map((s) => s.trim())
   .filter(Boolean);
 const app = express();
-if (e.WEBSITE_SITE_NAME) app.set("trust proxy", 1);
+if (e.WEBSITE_SITE_NAME || e.VERCEL) app.set("trust proxy", 1);
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -422,4 +422,5 @@ app.use((err, req, res, next) => {
     err.status || 500,
   );
 });
-app.listen(e.PORT || 3000);
+export default app;
+if (import.meta.main) app.listen(e.PORT || 3000);
