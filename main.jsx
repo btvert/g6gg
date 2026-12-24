@@ -1,3 +1,6 @@
+import { assets } from "./extras";
+import { Host, Buy } from "./Host";
+import { Images, Music } from "lucide-react";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -27,19 +30,27 @@ import { Page, Icon } from "./Page.jsx";
 import { Panel, Button } from "./controls.jsx";
 import "./style.css";
 const route = location.pathname.slice(1).replace(/\/$/, "");
-const tabs = { Profile: UserRound, Blocks, Design: Palette, Links: Link2 };
+const tabs = {
+  Profile: UserRound,
+  Blocks,
+  Design: Palette,
+  Links: Link2,
+  Audio: Music,
+  Host: Images,
+};
 function Public() {
   const [result, set] = useState({});
   useEffect(() => {
     api("page/" + encodeURIComponent(route.toLowerCase()))
       .then((v) => {
         set(v);
-        document.title = (v.page.name || v.page.handle) + " · G6";
+        document.title =
+          v.page.seoTitle || (v.page.name || v.page.handle) + " · G6";
       })
       .catch((e) => set({ error: e.message }));
   }, []);
   return result.page ? (
-    <Page page={result.page} images={result.images} />
+    <Page live stats={result} page={result.page} images={result.images} />
   ) : (
     <center>
       <h2>{result.error || "Loading…"}</h2>
@@ -58,6 +69,7 @@ function Studio() {
     [preview, view] = useState(false),
     [busy, working] = useState(false),
     [user, login] = useState(null),
+    [stats, updateStats] = useState({}),
     [premium, grant] = useState(false),
     [published, live] = useState(""),
     [saved, mark] = useState(null),
@@ -123,9 +135,10 @@ function Studio() {
       const v = await api("me");
       login(account);
       grant(v.premium);
+      updateStats(v);
       live(v.handle);
       setImages(v.images);
-      const page = v.page || fresh();
+      const page = { ...fresh(), ...v.page };
       set(page);
       mark(page);
       loaded(true);
@@ -135,15 +148,22 @@ function Studio() {
           page,
         );
       if (location.search.includes("payment=complete")) {
+        const product = new URLSearchParams(location.search).get("product");
         history.replaceState(null, "", "/");
-        for (let i = 0; !v.premium && i < 5; i++) {
+        if (product === "gift")
+          return toast(
+            "Gift checkout returned. Activation follows payment verification.",
+          );
+        const key = product === "host" ? "hasHost" : "premium";
+        for (let i = 0; !v[key] && i < 5; i++) {
           await new Promise((r) => setTimeout(r, 1500));
-          v.premium = (await api("me")).premium;
+          Object.assign(v, await api("me"));
         }
         grant(v.premium);
+        updateStats({ ...v });
         toast(
-          v.premium
-            ? "Lifetime Premium activated."
+          v[key]
+            ? "Lifetime access activated."
             : "Payment pending. Check again shortly.",
         );
       }
@@ -169,11 +189,20 @@ function Studio() {
       window.removeEventListener("keydown", esc);
     };
   }, [p, saved]);
-  function upload(file, done) {
+  function buy(product, gift) {
+    run(async () => {
+      if (await save())
+        location.assign((await api("checkout", { product, gift })).url);
+    });
+  }
+  function upload(file, done, audio = false) {
     if (!file) return;
+    if (audio && (file.type !== "audio/mpeg" || file.size > 20971520))
+      return toast("Choose an MP3 up to 20 MB.");
     if (
-      file.size > 8388608 ||
-      !["image/png", "image/jpeg", "image/webp"].includes(file.type)
+      !audio &&
+      (file.size > 8388608 ||
+        !["image/png", "image/jpeg", "image/webp"].includes(file.type))
     )
       return toast("Choose a PNG, JPG or WebP up to 8 MB.");
     const id = "local:" + crypto.randomUUID();
@@ -191,28 +220,23 @@ function Studio() {
       return false;
     }
     let next = structuredClone(p);
-    const swaps = new Map();
-    for (const [id, f] of files.current) {
-      if (
-        ![
-          next.avatar,
-          next.background,
-          next.left,
-          next.right,
-          next.banner,
-          ...next.blocks.flatMap((b) => b.items.map((i) => i.image)),
-        ].includes(id)
-      )
-        continue;
-      const result = await api("upload", f);
-      swaps.set(id, result.id);
+    const refs = assets(next);
+    for (const id of new Set(refs.map(([obj, k]) => obj[k]))) {
+      const file = files.current.get(id);
+      if (!file) continue;
+      const result = await api(
+        file.type === "audio/mpeg"
+          ? "audio"
+          : id === next.cursor
+            ? "upload?cursor=1"
+            : "upload",
+        file,
+      );
       setImages((old) => ({ ...old, [result.id]: result.src }));
+      for (const [obj, k] of refs) if (obj[k] === id) obj[k] = result.id;
     }
-    for (const key of ["avatar", "background", "left", "right", "banner"])
-      next[key] = swaps.get(next[key]) || next[key];
-    for (const b of next.blocks)
-      for (const it of b.items) it.image = swaps.get(it.image) || it.image;
-    await api("save", { page: next, publish });
+    const result = await api("save", { page: next, publish });
+    updateStats((old) => ({ ...old, uid: result.uid, views: result.views }));
     set(next);
     mark(next);
     if (publish) {
@@ -243,8 +267,9 @@ function Studio() {
         !past.current.length ||
         confirm("Load your saved page? Cancel keeps your current edits.")
       ) {
-        set(v.page);
-        mark(v.page);
+        const loadedPage = { ...fresh(), ...v.page };
+        set(loadedPage);
+        mark(loadedPage);
         past.current = [];
         future.current = [];
         navigate("Profile");
@@ -253,6 +278,7 @@ function Studio() {
     login(data.user);
     setImages((old) => ({ ...old, ...v.images }));
     grant(v.premium);
+    updateStats(v);
     live(v.handle);
     open("");
     toast("Signed in");
@@ -383,21 +409,25 @@ function Studio() {
             ))}
           </nav>
           <div className="panel" ref={panel}>
-            <Panel
-              {...{
-                tab,
-                p,
-                patch,
-                images,
-                upload,
-                open,
-                selected,
-                run,
-                importData,
-                avatar,
-              }}
-              setSelected={(i) => navigate("Blocks", i)}
-            />
+            {tab === "Host" ? (
+              <Host {...{ user, stats, run, open, buy, toast }} />
+            ) : (
+              <Panel
+                {...{
+                  tab,
+                  p,
+                  patch,
+                  images,
+                  upload,
+                  open,
+                  selected,
+                  run,
+                  importData,
+                  avatar,
+                }}
+                setSelected={(i) => navigate("Blocks", i)}
+              />
+            )}
           </div>
           <footer>
             <button onClick={() => open("Account")}>
@@ -418,6 +448,7 @@ function Studio() {
         <div className="screen">
           <Page
             page={p}
+            stats={stats}
             images={images}
             edit={preview ? null : (i) => navigate("Blocks", i)}
             avatar={avatar}
@@ -639,22 +670,8 @@ function Studio() {
                     ? "Premium features include " + config.paid.join(", ")
                     : "All features are currently free."}
                 </p>
-                {!premium && (
-                  <button
-                    disabled={!config.checkout}
-                    className="primary full"
-                    onClick={() =>
-                      run(async () => {
-                        if (await save())
-                          location.assign((await api("checkout", {})).url);
-                      })
-                    }
-                  >
-                    {config.checkout
-                      ? "Continue to Stripe"
-                      : "Checkout unavailable"}
-                  </button>
-                )}
+                <small>Includes the exclusive Premium badge.</small>
+                <Buy product="premium" owned={premium} buy={buy} />
               </>
             )}
             {modal === "Published" && (

@@ -8,7 +8,7 @@ import { profile, media, publishable } from "./schema.js";
 import { gates } from "./model.js";
 import { lookup } from "./providers.js";
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { host, shareRoutes, gallery, metadata, addImage } from "./sharing.js";
 const e = process.env;
 const url = e.SUPABASE_URL,
   key = e.SUPABASE_PUBLISHABLE_KEY;
@@ -22,11 +22,14 @@ const stripe =
   db &&
   e.STRIPE_SECRET_KEY &&
   e.STRIPE_WEBHOOK_SECRET &&
-  e.STRIPE_PRICE_ID &&
+  (e.STRIPE_PRICE_ID || e.STRIPE_HOST_PRICE_ID) &&
   e.SITE_URL
     ? new Stripe(e.STRIPE_SECRET_KEY)
     : null;
-const paid = (e.PREMIUM_FEATURES ?? "fire,water,electricity")
+const paid = (
+  e.PREMIUM_FEATURES ??
+  "fire,water,electricity,layouts,typewriter,seo,advanced,effects,fonts"
+)
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
@@ -36,7 +39,9 @@ app.use(
   helmet({
     contentSecurityPolicy: {
       directives: {
+        "media-src": ["'self'", "blob:", "https://*.supabase.co"],
         "img-src": [
+          "https://cdn.discordapp.com",
           "'self'",
           "data:",
           "blob:",
@@ -53,6 +58,7 @@ app.use(
           "https://*.supabase.co",
           "https://accounts.spotify.com",
           "https://api.spotify.com",
+          "https://api.lanyard.rest",
         ],
         "upgrade-insecure-requests": e.NODE_ENV === "production" ? [] : null,
       },
@@ -91,12 +97,15 @@ app.post(
         s.client_reference_id
       ) {
         const lines = await stripe.checkout.sessions.listLineItems(s.id);
+        const isHost = s.metadata.product === "host";
+        const expected = isHost ? e.STRIPE_HOST_PRICE_ID : e.STRIPE_PRICE_ID;
         if (
+          expected &&
           lines.data.length === 1 &&
-          lines.data[0].price?.id === e.STRIPE_PRICE_ID
+          lines.data[0].price?.id === expected
         ) {
           await db
-            .from("g6_lifetime")
+            .from(isHost ? "g6_hosts" : "g6_lifetime")
             .upsert(
               { owner: s.client_reference_id, checkout_id: s.id },
               { onConflict: "owner", ignoreDuplicates: true },
@@ -122,7 +131,8 @@ app.get("/api/config", (req, res) =>
     url: db ? url : null,
     key: db ? key : null,
     paid,
-    checkout: !!stripe,
+    checkout: !!stripe && !!e.STRIPE_PRICE_ID,
+    hostCheckout: !!stripe && !!e.STRIPE_HOST_PRICE_ID,
     spotify: e.SPOTIFY_CLIENT_ID,
     Steam: !!e.STEAM_API_KEY,
     SoundCloud: !!(e.SOUNDCLOUD_CLIENT_ID && e.SOUNDCLOUD_CLIENT_SECRET),
@@ -131,7 +141,21 @@ app.get("/api/config", (req, res) =>
 );
 const storage = db?.storage.from("g6-media");
 const path = (owner, id) => owner + "/" + id.slice(6) + ".webp";
+const audio = db?.storage.from("g6-audio");
+shareRoutes(app, db, storage);
 async function images(owner, p) {
+  const files = await pictures(owner, p);
+  if (p.tracks?.length) {
+    const { data, error } = await audio.createSignedUrls(
+      p.tracks.map((t) => owner + "/" + t.file.slice(6) + ".mp3"),
+      7200,
+    );
+    if (error) throw error;
+    p.tracks.forEach((t, i) => (files[t.file] = data[i].signedUrl));
+  }
+  return files;
+}
+async function pictures(owner, p) {
   const ids = media(p);
   if (!ids.length) return {};
   const { data, error } = await storage.createSignedUrls(
@@ -145,16 +169,49 @@ app.get("/api/page/:handle", async (req, res) => {
   if (!db) return fail(res, "Publishing is not configured.", 503);
   const { data } = await db
     .from("g6_pages")
-    .select("owner,published")
+    .select("owner,published,uid,views")
     .eq("handle", req.params.handle)
     .maybeSingle()
     .throwOnError();
   if (!data?.published) return fail(res, "Profile not found", 404);
   res.json({
     page: data.published,
+    uid: data.uid,
+    views: data.uid
+      ? (await db.rpc("g6_visit", { page_owner: data.owner }).throwOnError())
+          .data
+      : 0,
+    premium: await premium(data.owner),
+    hasHost: !!(await host(db, data.owner)),
     images: await images(data.owner, data.published),
   });
 });
+app.get(
+  "/api/invite/:code",
+  rateLimit({ windowMs: 60000, limit: 20 }),
+  async (req, res) => {
+    const code = req.params.code;
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(code)) return fail(res, "Invalid invite");
+    const r = await fetch(
+      "https://discord.com/api/v10/invites/" + code + "?with_counts=true",
+      { signal: AbortSignal.timeout(4000) },
+    );
+    if (!r.ok) return fail(res, "Invite unavailable");
+    const v = await r.json();
+    res.json({
+      name: v.guild?.name,
+      online: v.approximate_presence_count,
+      members: v.approximate_member_count,
+      icon: v.guild?.icon
+        ? "https://cdn.discordapp.com/icons/" +
+          v.guild.id +
+          "/" +
+          v.guild.icon +
+          ".png"
+        : null,
+    });
+  },
+);
 app.use("/api", async (req, res, next) => {
   if (!db) return fail(res, "Accounts are not configured on this server.", 503);
   const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
@@ -177,12 +234,15 @@ async function premium(owner) {
 app.get("/api/me", async ({ owner }, res) => {
   const { data } = await db
     .from("g6_pages")
-    .select("draft,handle")
+    .select("draft,handle,uid,views")
     .eq("owner", owner)
     .maybeSingle()
     .throwOnError();
   res.json({
     page: data?.draft,
+    uid: data?.uid,
+    views: data?.views,
+    hasHost: !!(await host(db, owner)),
     handle: data?.handle,
     images: data ? await images(owner, data.draft) : {},
     premium: await premium(owner),
@@ -200,7 +260,7 @@ app.post("/api/save", async ({ owner, body }, res) => {
     if (!publishable(p.data))
       return fail(
         res,
-        "Choose a non-reserved handle of 3–24 characters and complete all social links.",
+        "Choose a non-reserved handle of 3–24 characters and complete all social links, track titles and required Discord IDs.",
       );
     const locked = gates(p.data, paid);
     if (locked.length && !(await premium(owner)))
@@ -208,12 +268,13 @@ app.post("/api/save", async ({ owner, body }, res) => {
     row.published = p.data;
     row.handle = p.data.handle;
   }
-  const { error } = await db
+  const { data, error } = await db
     .from("g6_pages")
-    .upsert(row, { onConflict: "owner", defaultToNull: false });
+    .upsert(row, { onConflict: "owner", defaultToNull: false })
+    .select("uid,views");
   if (error?.code === "23505") return fail(res, "That handle is taken.", 409);
   if (error) throw error;
-  res.json({ ok: true });
+  res.json({ ok: true, uid: data?.[0]?.uid, views: data?.[0]?.views });
 });
 app.post("/api/unpublish", async ({ owner }, res) => {
   await db
@@ -223,14 +284,40 @@ app.post("/api/unpublish", async ({ owner }, res) => {
     .throwOnError();
   res.json({ ok: true });
 });
+gallery(app, db, storage);
 app.post(
-  "/api/upload",
+  "/api/audio",
+  rateLimit({ windowMs: 60000, limit: 8 }),
+  express.raw({ type: "audio/mpeg", limit: "20mb" }),
+  async ({ owner, body }, res) => {
+    if (
+      !Buffer.isBuffer(body) ||
+      body.length < 4 ||
+      !(
+        body.toString("ascii", 0, 3) === "ID3" ||
+        (body[0] === 255 && (body[1] & 230) === 226)
+      )
+    )
+      return fail(res, "Choose an MP3 file.");
+    const uuid = randomUUID(),
+      key = owner + "/" + uuid + ".mp3";
+    const { error } = await audio.upload(key, body, {
+      contentType: "audio/mpeg",
+    });
+    if (error) throw error;
+    const { data, error: signError } = await audio.createSignedUrl(key, 7200);
+    if (signError) throw signError;
+    res.json({ id: "audio:" + uuid, src: data.signedUrl });
+  },
+);
+app.post(
+  ["/api/upload", "/api/host/image"],
   rateLimit({ windowMs: 60000, limit: 30 }),
   express.raw({
     type: ["image/png", "image/webp", "image/jpeg"],
     limit: "8mb",
   }),
-  async ({ owner, body }, res) => {
+  async ({ owner, body, path: route, query }, res) => {
     if (!Buffer.isBuffer(body)) return fail(res, "Choose a PNG, JPEG or WebP.");
     let bytes;
     try {
@@ -239,12 +326,19 @@ app.post(
         throw Error();
       bytes = await img
         .rotate()
-        .resize(1920, 1920, { fit: "inside", withoutEnlargement: true })
+        .resize(query.cursor ? 32 : 1920, query.cursor ? 32 : 1920, {
+          fit: "inside",
+          withoutEnlargement: true,
+        })
         .webp({ quality: 88 })
         .toBuffer();
     } catch {
       return fail(res, "Invalid or oversized image.");
     }
+    if (bytes.length > 5242880)
+      return fail(res, "Compressed image exceeds 5 MB.");
+    if (route === "/api/host/image")
+      return addImage(db, storage, owner, bytes, query.title, res);
     const id = "media:" + randomUUID();
     const { error } = await storage.upload(path(owner, id), bytes, {
       contentType: "image/webp",
@@ -270,25 +364,54 @@ app.post(
     }
   },
 );
-app.post("/api/checkout", async ({ owner }, res) => {
-  if (!stripe) return fail(res, "Checkout is disabled.", 503);
-  if (await premium(owner)) return fail(res, "Already Premium.");
+app.post("/api/checkout", async ({ owner: buyer, body }, res) => {
+  const product = body?.product === "host" ? "host" : "premium";
+  const price = product === "host" ? e.STRIPE_HOST_PRICE_ID : e.STRIPE_PRICE_ID;
+  if (!stripe || !price) return fail(res, "Checkout disabled.", 503);
+  let owner = buyer;
+  if (body?.gift) {
+    if (!/^[a-z0-9_]{3,24}$/.test(body.gift))
+      return fail(res, "Enter a published handle.");
+    const { data } = await db
+      .from("g6_pages")
+      .select("owner")
+      .eq("handle", body.gift)
+      .maybeSingle()
+      .throwOnError();
+    if (!data) return fail(res, "Published recipient not found.");
+    owner = data.owner;
+  }
+  if (product === "host" ? await host(db, owner) : await premium(owner))
+    return fail(res, "Already activated for this account.");
   const session = await stripe.checkout.sessions.create(
     {
       mode: "payment",
-      line_items: [{ price: e.STRIPE_PRICE_ID, quantity: 1 }],
+      line_items: [{ price, quantity: 1 }],
       client_reference_id: owner,
-      metadata: { g6: owner },
-      success_url: e.SITE_URL + "/?payment=complete",
+      metadata: { g6: owner, product, buyer },
+      success_url:
+        e.SITE_URL +
+        "/?payment=complete&product=" +
+        (body?.gift ? "gift" : product),
       cancel_url: e.SITE_URL + "/",
     },
-    { idempotencyKey: "g6-" + owner + "-" + Math.floor(Date.now() / 1800000) },
+    {
+      idempotencyKey:
+        "g6-" +
+        buyer +
+        "-" +
+        product +
+        "-" +
+        owner +
+        "-" +
+        Math.floor(Date.now() / 1800000),
+    },
   );
   res.json({ url: session.url });
 });
 app.use("/api", (req, res) => fail(res, "Not found", 404));
 app.use(express.static("dist"));
-app.get("/:handle", (req, res) => res.sendFile(resolve("dist/index.html")));
+app.get("/:handle", (req, res) => metadata(db, req, res));
 app.use((err, req, res, next) => {
   console.error("Request failed", err.code || err.name);
   fail(

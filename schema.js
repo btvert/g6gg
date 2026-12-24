@@ -1,3 +1,10 @@
+import {
+  switches,
+  profileLayouts,
+  scenery,
+  lettering,
+  assets,
+} from "./extras.js";
 import { z } from "zod";
 import {
   families,
@@ -28,6 +35,39 @@ const image = str(1024).refine(
 );
 const font = z.enum(families);
 export const profile = z.object({
+  ...Object.fromEntries(
+    Object.keys(switches).map((k) => [k, z.boolean().optional()]),
+  ),
+  phrases: z.array(str(80)).max(10).optional(),
+  location: str(80).optional(),
+  pronouns: str(40).optional(),
+  occupation: str(80).optional(),
+  cursor: image.optional(),
+  accent: color.optional(),
+  iconColor: color.optional(),
+  blur: z.int().min(0).max(80).optional(),
+  layout: z.enum(profileLayouts).optional(),
+  scene: z.enum(scenery).optional(),
+  lettering: z.enum(lettering).optional(),
+  seoTitle: str(70).optional(),
+  description: str(180).optional(),
+  shareImage: image.optional(),
+  discord: str(20)
+    .regex(/^(?:[0-9]{16,20})?$/)
+    .optional(),
+  invite: str(64)
+    .regex(/^[a-zA-Z0-9_-]*$/)
+    .optional(),
+  tracks: z
+    .array(
+      z.object({
+        file: str(42).regex(/^audio:[a-f0-9-]{36}$/),
+        cover: image,
+        title: str(100),
+      }),
+    )
+    .max(12)
+    .optional(),
   handle: str(24).regex(/^[a-z0-9_]*$/),
   name: str(40),
   bio: str(80),
@@ -47,9 +87,17 @@ export const profile = z.object({
   body: font,
   links: z
     .array(
-      z.object({ icon: z.enum(socials), position: z.enum(positions), url }),
+      z.object({
+        icon: z.enum(socials),
+        position: z.enum(positions),
+        image: image.optional(),
+        label: str(60).optional(),
+        text: str(256).optional(),
+        mode: z.enum(["Link", "Text"]).optional(),
+        url: url.or(str(270).regex(/^mailto:[^\s?@]+@[^\s?@]+$/i)),
+      }),
     )
-    .max(24),
+    .max(64),
   blocks: z
     .array(
       z.object({
@@ -83,20 +131,17 @@ export function publishable(p) {
       "login",
       "settings",
     ].includes(p.handle) &&
-    p.links.every((l) => l.url)
+    p.links.every((l) => (l.mode === "Text" ? l.text?.trim() : l.url)) &&
+    (p.tracks || []).every((t) => t.title.trim()) &&
+    (!(p.presence || p.discordAvatar || p.decoration) || !!p.discord)
   );
 }
 export function media(p) {
   return [
     ...new Set(
-      [
-        p.avatar,
-        p.banner,
-        p.left,
-        p.right,
-        p.background,
-        ...p.blocks.flatMap((b) => b.items.map((i) => i.image)),
-      ].filter((x) => x.startsWith("media:")),
+      assets(p)
+        .map(([obj, k]) => obj[k])
+        .filter((x) => x?.startsWith("media:")),
     ),
   ];
 }

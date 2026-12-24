@@ -1,3 +1,48 @@
+import { useDiscord, Details, Social, Bio, Widgets } from "./Widgets.jsx";
+import { defaults } from "./extras.js";
+import {
+  FaLinkedin,
+  FaEnvelope,
+  FaCrown,
+  FaMedal,
+  FaChartBar,
+  FaLink,
+  FaHeart,
+  FaComment,
+  FaPlay,
+} from "react-icons/fa";
+import {
+  SiGoodreads,
+  SiLetterboxd,
+  SiAnilist,
+  SiSnapchat,
+  SiTelegram,
+  SiPaypal,
+  SiCashapp,
+  SiVenmo,
+  SiApplemusic,
+  SiGitlab,
+  SiVk,
+  SiOnlyfans,
+  SiKick,
+  SiPinterest,
+  SiRevolut,
+  SiGuilded,
+  SiBuymeacoffee,
+  SiKofi,
+  SiFacebook,
+  SiThreads,
+  SiPatreon,
+  SiSignal,
+  SiBitcoin,
+  SiEthereum,
+  SiLitecoin,
+  SiSolana,
+  SiXrp,
+  SiMonero,
+  SiNamemc,
+  SiStreamlabs,
+} from "react-icons/si";
 import React, { useEffect } from "react";
 import { FaXbox } from "react-icons/fa";
 import {
@@ -24,6 +69,46 @@ import { Gamepad2, Globe, Star, Camera } from "lucide-react";
 import fonts from "./fonts.json";
 import { positions, profileLink } from "./model.js";
 const icons = {
+  Goodreads: SiGoodreads,
+  Soundvia: SiSoundcloud,
+  Letterboxd: SiLetterboxd,
+  AniList: SiAnilist,
+  Snapchat: SiSnapchat,
+  Telegram: SiTelegram,
+  PayPal: SiPaypal,
+  "Cash App": SiCashapp,
+  Venmo: SiVenmo,
+  "Apple Music": SiApplemusic,
+  GitLab: SiGitlab,
+  VK: SiVk,
+  OnlyFans: SiOnlyfans,
+  LinkedIn: FaLinkedin,
+  Kick: SiKick,
+  Pinterest: SiPinterest,
+  "stats.fm": FaChartBar,
+  Medal: FaMedal,
+  Revolut: SiRevolut,
+  Guilded: SiGuilded,
+  Throne: FaCrown,
+  "Buy Me a Coffee": SiBuymeacoffee,
+  "Ko-fi": SiKofi,
+  Facebook: SiFacebook,
+  Threads: SiThreads,
+  Patreon: SiPatreon,
+  Signal: SiSignal,
+  Bitcoin: SiBitcoin,
+  Ethereum: SiEthereum,
+  Litecoin: SiLitecoin,
+  Solana: SiSolana,
+  XRP: SiXrp,
+  Monero: SiMonero,
+  Email: FaEnvelope,
+  NameMC: SiNamemc,
+  Streamlabs: SiStreamlabs,
+  Streamable: FaPlay,
+  "guns.lol": FaLink,
+  Tellonym: FaComment,
+  NGL: FaHeart,
   Steam: SiSteam,
   "Epic Games": SiEpicgames,
   PlayStation: SiPlaystation,
@@ -72,7 +157,18 @@ export function useFonts(page) {
     }
   }, [page]);
 }
-export function Page({ page: p, images, edit, avatar }) {
+export function Page({ page, images, edit, avatar, stats = {}, live = false }) {
+  const p = { ...defaults(), ...page };
+  const info = useDiscord(p);
+  const alpha = Math.round(p.opacity * 2.55)
+    .toString(16)
+    .padStart(2, "0");
+  const box = (p.swap ? p.accent : p.surface) + alpha,
+    accent = p.swap ? p.surface : p.accent;
+  const socials = (pos) =>
+    p.links
+      .filter((l) => l.position === pos && (l.mode === "Text" ? l.text : l.url))
+      .map((l, j) => <Social key={j} {...{ l, p, src, edit }} />);
   useFonts(p);
   const src = (x) => images[x] || (!x.startsWith("media:") ? x : "");
   const layer = (x) =>
@@ -80,7 +176,7 @@ export function Page({ page: p, images, edit, avatar }) {
   const link = (url, content, key) => (
     <a
       key={key}
-      href={url && !edit ? url : undefined}
+      href={/^https:\/\//i.test(url) && !edit ? url : undefined}
       target="_blank"
       rel="noopener noreferrer"
     >
@@ -90,17 +186,31 @@ export function Page({ page: p, images, edit, avatar }) {
   return (
     <div className="canvas">
       <section
-        className={"page " + p.theme}
+        className={[
+          "page",
+          p.theme,
+          p.layout,
+          p.glowName && "shineName",
+          p.glowLinks && "shineLinks",
+          p.glowBadges && "shineBadges",
+          (p.panel || p.gradient || p.layout !== "Classic") && "boxed",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         style={{
           backgroundColor: p.color,
           ...layer(p.background),
           color: p.ink,
           "--corner": p.radius + "px",
-          "--panel":
-            p.surface +
-            Math.round(p.opacity * 2.55)
-              .toString(16)
-              .padStart(2, "0"),
+          "--panel": p.gradient
+            ? "linear-gradient(135deg," + box + "," + accent + alpha + ")"
+            : box,
+          "--tint": accent,
+          "--blur": p.blur + "px",
+          cursor:
+            p.cursor && src(p.cursor)
+              ? 'url("' + src(p.cursor) + '"),auto'
+              : undefined,
           fontFamily: font(p.body),
         }}
       >
@@ -110,9 +220,33 @@ export function Page({ page: p, images, edit, avatar }) {
               <div key={k} className={"layer " + k} style={layer(p[k])} />
             ),
         )}
+        {p.scene !== "None" && (
+          <div className={"weather " + p.scene} aria-hidden="true">
+            {Array.from({ length: 42 }, (_, i) => (
+              <i
+                key={i}
+                style={{
+                  left: ((i * 37) % 101) + "%",
+                  animationDelay: -((i * 17) % 31) + "s",
+                  top: p.scene === "Stars" ? ((i * 23) % 100) + "%" : undefined,
+                }}
+              />
+            ))}
+          </div>
+        )}
         <div className="identity">
           <div className="portrait">
-            <img src={src(p.avatar) || "/cat.webp"} alt="Avatar" />
+            {p.decoration && info?.decoration && (
+              <img className="decoration" src={info.decoration} alt="" />
+            )}
+            <img
+              src={
+                (p.discordAvatar && info?.avatar) ||
+                src(p.avatar) ||
+                "/cat.webp"
+              }
+              alt="Avatar"
+            />
             {edit && (
               <button
                 className="camera"
@@ -122,25 +256,22 @@ export function Page({ page: p, images, edit, avatar }) {
                 <Camera size={16} />
               </button>
             )}
-            {positions.map((pos, i) => (
+            {positions.slice(1).map((pos, i) => (
               <div key={pos} className={"social pos" + i}>
-                {p.links
-                  .filter((l) => l.position === pos && l.url)
-                  .map((l, j) =>
-                    link(
-                      l.url,
-                      <span title={l.icon} aria-label={l.icon}>
-                        <Icon name={l.icon} />
-                      </span>,
-                      j,
-                    ),
-                  )}
+                {socials(pos)}
               </div>
             ))}
           </div>
-          {p.name && <h1 style={{ fontFamily: font(p.heading) }}>{p.name}</h1>}
-          {p.bio && <p>{p.bio}</p>}
+          {(p.name || p.handle) && (
+            <h1 className={p.lettering} style={{ fontFamily: font(p.heading) }}>
+              {p.name || p.handle}
+            </h1>
+          )}
+          <Details p={p} stats={stats} />
+          <Bio p={p} live={live} />
+          <div className="social rail">{socials("Below bio")}</div>
         </div>
+        <Widgets {...{ p, src, info }} />
         <div className="grid">
           {p.blocks.map((b, i) => (
             <article

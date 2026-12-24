@@ -66,6 +66,7 @@ test("server gates publishing and rejects unsigned and unpaid checkout", async (
     for await (const c of req) raw += c;
     const json = (v) => res.end(JSON.stringify(v));
     if (req.url === "/auth/v1/user") return json({ id: owner });
+    if (req.url.startsWith("/rest/v1/g6_hosts")) return json([]);
     if (req.url.startsWith("/rest/v1/g6_lifetime")) {
       if (req.method === "POST") {
         premium = true;
@@ -119,7 +120,35 @@ test("server gates publishing and rejects unsigned and unpaid checkout", async (
       body: JSON.stringify(data),
     });
   const auth = { Authorization: "Bearer fake" };
-  const p = { ...fresh(), handle: "nova", frame: "Fire" };
+  const p = {
+    ...fresh(),
+    handle: "nova",
+    frame: "Fire",
+    location: "NJ",
+    scene: "Stars",
+    seoTitle: "<script>bad</script>",
+    links: [
+      {
+        icon: "Website",
+        url: "",
+        mode: "Text",
+        text: "test",
+        position: "Below bio",
+      },
+    ],
+  };
+  assert.equal(
+    (
+      await post(
+        "host/paste",
+        { paste: "private", title: "Unauthorized" },
+        auth,
+      )
+    ).status,
+    403,
+  );
+  assert.equal((await post("audio", {}, auth)).status, 400);
+  assert.equal((await post("checkout", { product: "host" }, auth)).status, 503);
   assert.equal((await post("save", { page: p })).status, 401);
   assert.equal(
     (await post("save", { page: p, publish: true }, auth)).status,
@@ -159,8 +188,71 @@ test("server gates publishing and rejects unsigned and unpaid checkout", async (
     200,
   );
   const publicData = await (await fetch(url + "page/nova")).json();
+  assert.deepEqual(publicData.page, p);
   assert.equal(publicData.page.bio, "");
   assert(!publicData.owner);
   assert.equal((await post("unpublish", {}, auth)).status, 200);
   assert.equal((await fetch(url + "page/nova")).status, 404);
+});
+
+test("customization survives a round trip and limits untrusted inputs", () => {
+  const img = "media:" + crypto.randomUUID();
+  const p = {
+    ...fresh(),
+    handle: "novaplay",
+    cursor: img,
+    shareImage: img,
+    tracks: [
+      { title: "Sample", cover: img, file: "audio:" + crypto.randomUUID() },
+    ],
+    layout: "Stack",
+    scene: "Stars",
+    gradient: true,
+    seoTitle: "My page",
+    typewriter: true,
+    links: [
+      {
+        icon: "Website",
+        position: "Below bio",
+        mode: "Text",
+        text: "hello",
+        url: "",
+        image: img,
+      },
+    ],
+  };
+  assert.deepEqual(profile.parse(p), p);
+  assert.deepEqual(media(p), [img]);
+  assert.ok(publishable(p));
+  assert.deepEqual(gates(p, ["typewriter", "seo", "layouts", "advanced"]), [
+    "typewriter",
+    "seo",
+    "layouts",
+    "advanced",
+  ]);
+  for (const invalid of [
+    { cursor: "javascript:alert(1)" },
+    { tracks: [{ ...p.tracks[0], file: "https://example.com/song.mp3" }] },
+    { blur: 81 },
+    { invite: "../../" },
+    { discord: "abcd" },
+    { layout: "invalid" },
+  ])
+    assert.equal(profile.safeParse({ ...p, ...invalid }).success, false);
+  assert.ok(!publishable({ ...p, links: [{ ...p.links[0], text: "" }] }));
+  assert.ok(!publishable({ ...p, presence: true }));
+});
+test("legacy pages render without new fields and badges cannot be forged", async () => {
+  const { defaults } = await import("./extras.js");
+  const old = {
+    ...fresh(),
+    premium: true,
+    hasHost: true,
+    links: [{ icon: "Discord", url: "https://discord.com", position: "Left" }],
+  };
+  for (const key of Object.keys(defaults())) delete old[key];
+  const p = profile.parse(old);
+  assert.equal(p.premium, undefined);
+  assert.equal(p.hasHost, undefined);
+  assert.deepEqual(media(p), []);
 });

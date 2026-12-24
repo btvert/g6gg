@@ -1,3 +1,4 @@
+import { brands, defaults } from "./extras.js";
 import fonts from "./fonts.json" with { type: "json" };
 export const families = ["System", ...Object.keys(fonts)];
 export const platforms = [
@@ -25,8 +26,21 @@ export const socials = [
   "Reddit",
   "Bluesky",
   "Website",
+  ...Object.keys(brands).filter(
+    (k) =>
+      !platforms.includes(k) &&
+      ![
+        "Discord",
+        "Twitch",
+        "YouTube",
+        "Instagram",
+        "Bluesky",
+        "Reddit",
+      ].includes(k),
+  ),
 ];
 export const positions = [
+  "Below bio",
   "Bottom left",
   "Bottom right",
   "Bottom center",
@@ -41,6 +55,7 @@ export const frames = ["None", "Glow", "Fire", "Water", "Electricity"];
 export const themes = ["Dusk", "Aurora", "Ember", "Ocean", "Midnight", "Solid"];
 export const layouts = ["List", "Gallery", "Spotlight"];
 export const fresh = () => ({
+  ...defaults(),
   handle: "",
   name: "",
   bio: "",
@@ -80,6 +95,11 @@ export const block = (
 });
 export function gates(p, paid) {
   const used = new Set();
+  if (p.layout && p.layout !== "Classic") used.add("layouts");
+  if (p.typewriter) used.add("typewriter");
+  if (p.seoTitle || p.description || p.shareImage) used.add("seo");
+  if (p.scene === "Aurora" || p.lettering === "Rainbow") used.add("effects");
+  if (p.gradient || p.swap || p.cursor) used.add("advanced");
   if (p.left || p.right) used.add("edges");
   if (p.banner) used.add("banner");
   if (

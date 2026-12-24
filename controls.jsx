@@ -1,3 +1,10 @@
+import {
+  brands,
+  switches,
+  profileLayouts,
+  scenery,
+  lettering,
+} from "./extras.js";
 import React from "react";
 import {
   Upload,
@@ -182,6 +189,103 @@ export function Panel({
       />
     </label>
   );
+  const toggles = (...keys) =>
+    keys.map((k) => (
+      <label key={k} className="toggle">
+        {switches[k]}
+        <input
+          type="checkbox"
+          checked={p[k]}
+          onChange={() => patch({ [k]: !p[k] })}
+        />
+      </label>
+    ));
+  const select = (k, label, options) => (
+    <Select
+      {...{ label, options }}
+      value={p[k]}
+      change={(v) => patch({ [k]: v })}
+    />
+  );
+  if (tab === "Audio")
+    return (
+      <>
+        <h2>Audio manager</h2>
+        <small>
+          Upload music you have permission to share. MP3 · 20 MB per track · up
+          to 12 tracks.
+        </small>
+        {p.tracks.length < 12 && (
+          <label className="file">
+            <Upload size={16} />
+            Add audio
+            <input
+              hidden
+              type="file"
+              accept="audio/mpeg,.mp3"
+              onChange={(e) => {
+                const f = e.target.files[0];
+                e.target.value = "";
+                upload(
+                  f,
+                  (file) =>
+                    patch({
+                      tracks: [
+                        ...p.tracks,
+                        {
+                          file,
+                          title: f.name.replace(/\.mp3$/i, "").slice(0, 100),
+                          cover: "",
+                        },
+                      ],
+                    }),
+                  true,
+                );
+              }}
+            />
+          </label>
+        )}
+        {toggles("volume")}
+        {p.tracks.map((t, i) => {
+          const update = (v) =>
+            patch({
+              tracks: p.tracks.map((x) => (x === t ? { ...t, ...v } : x)),
+            });
+          return (
+            <div className="group" key={t.file}>
+              <div className="row">
+                <b className="grow">Track {i + 1}</b>
+                {actions(p.tracks, i, (tracks) => patch({ tracks }))}
+              </div>
+              <Field
+                label="Audio title"
+                value={t.title}
+                max={100}
+                change={(title) => update({ title })}
+              />
+              <UploadBox
+                {...{ upload, images }}
+                title="Cover art"
+                value={t.cover}
+                change={(cover) => update({ cover })}
+              />
+              <label className="file">
+                Replace audio
+                <input
+                  hidden
+                  type="file"
+                  accept="audio/mpeg"
+                  onChange={(e) => {
+                    upload(e.target.files[0], (file) => update({ file }), true);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+          );
+        })}
+      </>
+    );
   if (tab === "Profile")
     return (
       <>
@@ -229,6 +333,38 @@ export function Panel({
           value={p.bio}
           change={(bio) => patch({ bio })}
         />
+        {field("location", "Location")}
+        {field("pronouns", "Pronouns", 40)}
+        {field("occupation", "Occupation")}
+        {toggles("showUid", "showViews", "badges")}
+        <details>
+          <summary>
+            Discord widgets <ChevronDown size={16} />
+          </summary>
+          {field("discord", "Discord user ID", 20, "Numeric ID")}
+          <small>
+            Presence, avatar and decoration use public Lanyard data. Join the{" "}
+            <a
+              href="https://discord.gg/lanyard"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Lanyard server
+            </a>{" "}
+            to enable sharing. IDs are self-reported.
+          </small>
+          {toggles("presence", "discordAvatar", "decoration")}
+          {field("invite", "Server invite code", 64, "Code after discord.gg/")}
+        </details>
+        <details>
+          <summary>
+            Search & social previews <ChevronDown size={16} />
+          </summary>
+          {field("seoTitle", "Page title", 70)}
+          {field("description", "Meta description", 180)}
+          {file("shareImage", "Share image")}
+          {toggles("animated")}
+        </details>
         <hr />
         <h3>Background</h3>
         <div className="themes">
@@ -261,11 +397,53 @@ export function Panel({
     return (
       <>
         <h2>Design</h2>
-        <h3>Block style</h3>
+        {select("layout", "Profile layout", profileLayouts)}
+        {select("scene", "Background effects", scenery)}
+        {select("lettering", "Username effects", lettering)}
+        {toggles("typewriter", "panel")}
+        {p.typewriter && (
+          <details open>
+            <summary>Typewriter lines</summary>
+            <small>Your bio appears first.</small>
+            {p.phrases.map((phrase, i) => (
+              <div className="group" key={i}>
+                <div className="row">
+                  <b className="grow">Line {i + 1}</b>
+                  {actions(p.phrases, i, (phrases) => patch({ phrases }))}
+                </div>
+                <Field
+                  label="Text"
+                  value={phrase}
+                  change={(v) =>
+                    patch({
+                      phrases: p.phrases.map((x, j) => (i === j ? v : x)),
+                    })
+                  }
+                />
+              </div>
+            ))}
+            <button
+              className="plain full"
+              disabled={p.phrases.length >= 10}
+              onClick={() => patch({ phrases: [...p.phrases, ""] })}
+            >
+              Add line
+            </button>
+          </details>
+        )}
+        {file("cursor", "Custom cursor")}
+        <small>Use a small square image for the pointer.</small>
+        <h3>Profile & block style</h3>
+        {range("blur", "Profile blur", " px", 80)}
         {range("radius", "Corner radius", " px", 48)}
         {range("opacity", "Opacity", "%", 100)}
         {color("surface", "Block color")}
         {color("ink", "Text color")}
+        {color("accent", "Accent color")}
+        {color("iconColor", "Icon color")}
+        {toggles("gradient", "swap", "mono")}
+        <h3>Glow settings</h3>
+        {toggles("glowName", "glowLinks", "glowBadges")}
         <Select
           label="Frame effect"
           options={frames}
@@ -294,9 +472,57 @@ export function Panel({
       <>
         <h2>Social links</h2>
         <small>
-          Place icons around your avatar. Icons at the same position appear
-          together.
+          Choose a platform or add your own icon. Text buttons copy their value.
         </small>
+        <div className="picker">
+          {socials.map((icon) => (
+            <button
+              key={icon}
+              aria-label={icon}
+              title={icon}
+              style={{ color: brands[icon] ? "#" + brands[icon] : "white" }}
+              disabled={p.links.length >= 64}
+              onClick={() =>
+                patch({
+                  links: [
+                    {
+                      icon,
+                      position: "Below bio",
+                      url: "",
+                      mode: [
+                        "Bitcoin",
+                        "Ethereum",
+                        "Solana",
+                        "Litecoin",
+                        "XRP",
+                        "Monero",
+                      ].includes(icon)
+                        ? "Text"
+                        : "Link",
+                    },
+                    ...p.links,
+                  ],
+                })
+              }
+            >
+              <Icon name={icon} />
+            </button>
+          ))}
+        </div>
+        <button
+          className="plain full"
+          disabled={p.links.length >= 64}
+          onClick={() =>
+            patch({
+              links: [
+                { icon: "Website", position: "Below bio", url: "" },
+                ...p.links,
+              ],
+            })
+          }
+        >
+          + Add custom URL or text
+        </button>
         {p.links.map((l, i) => {
           const set = (props) =>
             patch({
@@ -316,12 +542,45 @@ export function Panel({
                 value={l.icon}
                 change={(icon) => set({ icon })}
               />
+              <Select
+                label="Social mode"
+                options={["Link", "Text"]}
+                value={l.mode || "Link"}
+                change={(mode) => set({ mode, url: "", text: "" })}
+              />
               <Field
-                label="Link"
-                value={l.url}
-                max={1024}
-                change={(url) => set({ url })}
-                hint="https://…"
+                label="Label"
+                value={l.label || ""}
+                max={60}
+                change={(label) => set({ label })}
+              />
+              {l.mode === "Text" ? (
+                <Field
+                  label="Text to copy"
+                  value={l.text || ""}
+                  max={256}
+                  change={(text) => set({ text })}
+                />
+              ) : (
+                <Field
+                  label={l.icon === "Email" ? "Email" : "Link"}
+                  value={
+                    l.icon === "Email" ? l.url.replace(/^mailto:/, "") : l.url
+                  }
+                  max={1024}
+                  change={(url) =>
+                    set({
+                      url: l.icon === "Email" && url ? "mailto:" + url : url,
+                    })
+                  }
+                  hint={l.icon === "Email" ? "you@example.com" : "https://…"}
+                />
+              )}
+              <UploadBox
+                {...{ images, upload }}
+                title="Custom icon"
+                value={l.image || ""}
+                change={(image) => set({ image })}
               />
               <Select
                 label="Position"
@@ -332,25 +591,6 @@ export function Panel({
             </div>
           );
         })}
-        <button
-          className="primary full"
-          disabled={p.links.length >= 24}
-          onClick={() =>
-            patch({
-              links: [
-                ...p.links,
-                {
-                  icon: "Discord",
-                  position: positions[p.links.length % 2],
-                  url: "",
-                },
-              ],
-            })
-          }
-        >
-          <Plus size={16} />
-          Add link
-        </button>
       </>
     );
   const b = p.blocks[selected];
