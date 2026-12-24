@@ -1,0 +1,511 @@
+import React from "react";
+import {
+  Upload,
+  X,
+  ChevronDown,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
+  Plus,
+  Pencil,
+  Check,
+} from "lucide-react";
+import {
+  families,
+  frames,
+  layouts,
+  positions,
+  socials,
+  themes,
+  item,
+} from "./model.js";
+import { Icon } from "./Page.jsx";
+import { config } from "./api.js";
+export function Button({ icon: I, label, action, disabled = false, cls = "" }) {
+  return (
+    <button
+      className={"square " + cls}
+      title={label}
+      aria-label={label}
+      onClick={action}
+      disabled={disabled}
+    >
+      <I size={17} />
+    </button>
+  );
+}
+export function Field({
+  label,
+  value,
+  change,
+  max = 80,
+  hint = "",
+  area = false,
+}) {
+  const Tag = area ? "textarea" : "input";
+  return (
+    <label>
+      {label}
+      <Tag
+        value={value}
+        maxLength={max}
+        placeholder={hint}
+        onChange={(e) => change(e.target.value)}
+      />
+      {area && (
+        <small className="counter">
+          {value.length} / {max}
+        </small>
+      )}
+    </label>
+  );
+}
+export function Select({ label, value, change, options }) {
+  return (
+    <label>
+      {label}
+      <select value={value} onChange={(e) => change(e.target.value)}>
+        {options.map((x) => (
+          <option key={x} value={x}>
+            {x || "Use page style"}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+export function UploadBox({ title, value, change, upload, images }) {
+  return (
+    <div className="row">
+      <label className="file">
+        {value ? (
+          <img src={images[value] || value} alt="" />
+        ) : (
+          <Upload size={16} />
+        )}
+        {title}
+        <input
+          hidden
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={(e) => {
+            upload(e.target.files[0], change);
+            e.target.value = "";
+          }}
+        />
+      </label>
+      {value && (
+        <Button icon={X} label={"Remove " + title} action={() => change("")} />
+      )}
+    </div>
+  );
+}
+export function actions(arr, i, change) {
+  function move(d) {
+    const copy = [...arr];
+    copy.splice(i + d, 0, ...copy.splice(i, 1));
+    change(copy);
+  }
+  return (
+    <>
+      <Button
+        label="Move up"
+        icon={ArrowUp}
+        disabled={!i}
+        action={() => move(-1)}
+      />
+      <Button
+        label="Move down"
+        icon={ArrowDown}
+        disabled={i === arr.length - 1}
+        action={() => move(1)}
+      />
+      <Button
+        label="Remove"
+        icon={Trash2}
+        action={() => change(arr.filter((_, j) => j !== i))}
+      />
+    </>
+  );
+}
+export function Panel({
+  tab,
+  p,
+  patch,
+  images,
+  upload,
+  open,
+  selected,
+  setSelected,
+  run,
+  importData,
+  avatar,
+}) {
+  const field = (k, label, max, hint) => (
+    <Field
+      label={label}
+      max={max}
+      hint={hint}
+      value={p[k]}
+      change={(s) => patch({ [k]: s })}
+    />
+  );
+  const file = (k, title) => (
+    <UploadBox
+      {...{ title, upload, images }}
+      value={p[k]}
+      change={(v) => patch({ [k]: v })}
+    />
+  );
+  const color = (k, label) => (
+    <label className="row">
+      {label}
+      <input
+        type="color"
+        value={p[k]}
+        onChange={(e) => patch({ [k]: e.target.value })}
+      />
+    </label>
+  );
+  const range = (k, label, unit, max) => (
+    <label>
+      {label}
+      <span className="badge">
+        {p[k]}
+        {unit}
+      </span>
+      <input
+        type="range"
+        max={max}
+        value={p[k]}
+        onChange={(e) => patch({ [k]: +e.target.value })}
+      />
+    </label>
+  );
+  if (tab === "Profile")
+    return (
+      <>
+        <h2>Profile</h2>
+        <div className="row avatarRow">
+          <img alt="Your avatar" src={images[p.avatar] || "/cat.webp"} />
+          <div>
+            <button className="plain" onClick={avatar}>
+              <Upload size={15} />
+              Change avatar
+            </button>
+            <small>PNG, JPG or WebP · 8 MB max</small>
+          </div>
+          {p.avatar && (
+            <Button
+              icon={X}
+              label="Reset avatar"
+              action={() => patch({ avatar: "" })}
+            />
+          )}
+        </div>
+        <label>
+          Username
+          <div className="prefix">
+            g6.gg/
+            <input
+              placeholder="username"
+              value={p.handle}
+              maxLength={24}
+              onChange={(e) =>
+                patch({
+                  handle: e.target.value
+                    .toLowerCase()
+                    .replace(/[^a-z0-9_]/g, ""),
+                })
+              }
+            />
+          </div>
+        </label>
+        {field("name", "Display name", 40, "Your name")}
+        <Field
+          area
+          label="Bio"
+          hint="A little about you…"
+          value={p.bio}
+          change={(bio) => patch({ bio })}
+        />
+        <hr />
+        <h3>Background</h3>
+        <div className="themes">
+          {themes.map((t) => (
+            <button
+              title={t}
+              aria-label={t}
+              key={t}
+              className={t + (!p.background && t === p.theme ? " chosen" : "")}
+              style={{ backgroundColor: p.color }}
+              onClick={() => patch({ theme: t, background: "" })}
+            >
+              {!p.background && t === p.theme && <Check size={16} />}
+            </button>
+          ))}
+        </div>
+        {p.theme === "Solid" && color("color", "Background color")}
+        {file("background", "Upload background")}
+        <details>
+          <summary>
+            Banner & edges <ChevronDown size={16} />
+          </summary>
+          {file("banner", "Banner")}
+          {file("left", "Left edge")}
+          {file("right", "Right edge")}
+        </details>
+      </>
+    );
+  if (tab === "Design")
+    return (
+      <>
+        <h2>Design</h2>
+        <h3>Block style</h3>
+        {range("radius", "Corner radius", " px", 48)}
+        {range("opacity", "Opacity", "%", 100)}
+        {color("surface", "Block color")}
+        {color("ink", "Text color")}
+        <Select
+          label="Frame effect"
+          options={frames}
+          value={p.frame}
+          change={(frame) => patch({ frame })}
+        />
+        <hr />
+        <h3>Typography</h3>
+        <Select
+          label="Titles"
+          options={families}
+          value={p.heading}
+          change={(heading) => patch({ heading })}
+        />
+        <Select
+          label="Body text"
+          options={families}
+          value={p.body}
+          change={(body) => patch({ body })}
+        />
+        <small>Override these styles inside individual blocks.</small>
+      </>
+    );
+  if (tab === "Links")
+    return (
+      <>
+        <h2>Social links</h2>
+        <small>
+          Place icons around your avatar. Icons at the same position appear
+          together.
+        </small>
+        {p.links.map((l, i) => {
+          const set = (props) =>
+            patch({
+              links: p.links.map((v, j) => (j === i ? { ...l, ...props } : v)),
+            });
+          return (
+            <div className="group" key={i}>
+              <div className="row">
+                <Icon name={l.icon} />
+                <b>{l.icon}</b>
+                <span className="grow" />
+                {actions(p.links, i, (links) => patch({ links }))}
+              </div>
+              <Select
+                label="Platform"
+                options={socials}
+                value={l.icon}
+                change={(icon) => set({ icon })}
+              />
+              <Field
+                label="Link"
+                value={l.url}
+                max={1024}
+                change={(url) => set({ url })}
+                hint="https://…"
+              />
+              <Select
+                label="Position"
+                options={positions}
+                value={l.position}
+                change={(position) => set({ position })}
+              />
+            </div>
+          );
+        })}
+        <button
+          className="primary full"
+          disabled={p.links.length >= 24}
+          onClick={() =>
+            patch({
+              links: [
+                ...p.links,
+                {
+                  icon: "Discord",
+                  position: positions[p.links.length % 2],
+                  url: "",
+                },
+              ],
+            })
+          }
+        >
+          <Plus size={16} />
+          Add link
+        </button>
+      </>
+    );
+  const b = p.blocks[selected];
+  if (!b)
+    return (
+      <>
+        <h2>Blocks</h2>
+        <small>Show off games, music or a collection of your own.</small>
+        {p.blocks.map((v, i) => (
+          <div className="row group" key={v.id}>
+            <button className="grow truncate" onClick={() => setSelected(i)}>
+              <Icon name={v.source} />
+              {v.title || "Untitled"}
+            </button>
+            <Button label="Edit" icon={Pencil} action={() => setSelected(i)} />
+            {actions(p.blocks, i, (blocks) => patch({ blocks }))}
+          </div>
+        ))}
+        <button className="primary full" onClick={() => open("Add block")}>
+          <Plus size={18} />
+          Add block
+        </button>
+      </>
+    );
+  const set = (props) =>
+    patch({
+      blocks: p.blocks.map((v) => (v.id === b.id ? { ...v, ...props } : v)),
+    });
+  return (
+    <>
+      <div className="row">
+        <h2 className="grow">{b.source || "Custom block"}</h2>
+        <button className="plain" onClick={() => setSelected(-1)}>
+          Done
+        </button>
+      </div>
+      <Field
+        label="Block title"
+        max={64}
+        value={b.title}
+        change={(title) => set({ title })}
+      />
+      {b.source && (
+        <>
+          <Field
+            label={
+              b.source === "Steam"
+                ? "Vanity name or SteamID64"
+                : "Username or gamertag"
+            }
+            value={b.username}
+            change={(username) => set({ username })}
+          />
+          {config[b.source] && (
+            <button
+              className="plain full"
+              onClick={() => run(() => importData(b, set, "tracks"))}
+            >
+              Import {b.source === "SoundCloud" ? "likes" : "public stats"}
+            </button>
+          )}
+          {b.source === "SoundCloud" && config.SoundCloud && (
+            <button
+              className="plain full"
+              onClick={() => run(() => importData(b, set, "playlists"))}
+            >
+              Import playlists
+            </button>
+          )}
+          {!config[b.source] && (
+            <small>
+              Manual stats. Add an optional profile link below to override any
+              automatic link.
+            </small>
+          )}
+        </>
+      )}
+      <Field
+        label="Optional link"
+        hint="https://…"
+        value={b.url}
+        max={1024}
+        change={(url) => set({ url })}
+      />
+      <Select
+        label="Layout"
+        options={layouts}
+        value={b.layout}
+        change={(layout) => set({ layout })}
+      />
+      <details>
+        <summary>
+          Fonts & frame <ChevronDown size={16} />
+        </summary>
+        {["heading", "body", "frame"].map((k, i) => (
+          <Select
+            key={k}
+            label={["Title font", "Text font", "Frame"][i]}
+            value={b[k]}
+            options={["", ...(i === 2 ? frames : families)]}
+            change={(v) => set({ [k]: v })}
+          />
+        ))}
+      </details>
+      {b.items.map((it, i) => {
+        const update = (props) =>
+          set({
+            items: b.items.map((x, j) => (j === i ? { ...x, ...props } : x)),
+          });
+        return (
+          <div className="group" key={i}>
+            <div className="row">
+              <b className="grow">Item {i + 1}</b>
+              {actions(b.items, i, (items) => set({ items }))}
+            </div>
+            <UploadBox
+              title="Cover image"
+              value={it.image}
+              change={(image) => update({ image })}
+              {...{ upload, images }}
+            />
+            <Field
+              label="Name"
+              value={it.name}
+              max={150}
+              change={(name) => update({ name })}
+            />
+            <Field
+              label="Details"
+              hint="Hours, author, notes…"
+              value={it.detail}
+              max={180}
+              change={(detail) => update({ detail })}
+            />
+            <Field
+              label="Optional link"
+              value={it.url}
+              max={1024}
+              hint="https://…"
+              change={(url) => update({ url })}
+            />
+          </div>
+        );
+      })}
+      <button
+        className="plain full"
+        disabled={b.items.length >= 16}
+        onClick={() => set({ items: [...b.items, item()] })}
+      >
+        <Plus size={16} />
+        Add item
+      </button>
+      <button className="primary full" onClick={() => setSelected(-1)}>
+        Done
+      </button>
+    </>
+  );
+}

@@ -1,0 +1,33 @@
+name: Test and deploy G6
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: g6-production
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Package Linux runtime
+        if: vars.AZURE_WEBAPP_NAME != ''
+        run: |
+          npm prune --omit=dev
+          zip -qr g6.zip dist node_modules package.json package-lock.json server.js model.js schema.js providers.js fonts.json
+      - uses: azure/webapps-deploy@v3
+        if: vars.AZURE_WEBAPP_NAME != ''
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: g6.zip
