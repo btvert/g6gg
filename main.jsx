@@ -28,7 +28,13 @@ import { connect, spotify } from "./spotify.js";
 import { fresh, block, platforms, listening, gates, item } from "./model.js";
 import { Page, Icon } from "./Page.jsx";
 import { Panel, Button } from "./controls.jsx";
+import { Home } from "./Home";
+import { Account } from "./Account";
+import { routes, validHandle } from "./routes";
 import "./style.css";
+import "./site.css";
+const query = new URLSearchParams(location.search);
+const initialTab = query.get("tab");
 const route = location.pathname.slice(1).replace(/\/$/, "");
 const tabs = {
   Profile: UserRound,
@@ -60,10 +66,12 @@ function Public() {
 }
 function Studio() {
   const [p, set] = useState(fresh),
-    [tab, choose] = useState("Profile"),
+    [tab, choose] = useState(
+      Object.hasOwn(tabs, initialTab) ? initialTab : "Profile",
+    ),
     [selected, pick] = useState(-1),
     [images, setImages] = useState({}),
-    [modal, open] = useState(""),
+    [modal, open] = useState(initialTab === "Premium" ? "Premium" : ""),
     [message, notify] = useState(""),
     [phone, mobile] = useState(false),
     [preview, view] = useState(false),
@@ -91,6 +99,10 @@ function Studio() {
     try {
       await fn();
     } catch (e) {
+      if (e.code === "activation_required") {
+        location.assign("/dashboard");
+        return;
+      }
       toast(e.message);
     } finally {
       working(false);
@@ -139,6 +151,11 @@ function Studio() {
       live(v.handle);
       setImages(v.images);
       const page = { ...fresh(), ...v.page };
+      const claim = sessionStorage.getItem("g6-claim");
+      if (query.has("claim") && validHandle(claim || "")) {
+        page.handle = claim;
+        sessionStorage.removeItem("g6-claim");
+      }
       set(page);
       mark(page);
       loaded(true);
@@ -149,7 +166,7 @@ function Studio() {
         );
       if (location.search.includes("payment=complete")) {
         const product = new URLSearchParams(location.search).get("product");
-        history.replaceState(null, "", "/");
+        history.replaceState(null, "", "/studio");
         if (product === "gift")
           return toast(
             "Gift checkout returned. Activation follows payment verification.",
@@ -245,19 +262,13 @@ function Studio() {
     } else toast("Draft saved");
     return true;
   }
-  async function sign(e, newUser) {
+  async function sign(e) {
     const f = new FormData(e.currentTarget.form);
     const email = f.get("email"),
       password = f.get("password");
     if (!email || password.length < 8)
       throw Error("Enter an email and a password of at least 8 characters.");
-    const { data, error } = newUser
-      ? await auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: location.origin },
-        })
-      : await auth.signInWithPassword({ email, password });
+    const { data, error } = await auth.signInWithPassword({ email, password });
     if (error) throw error;
     if (!data.session)
       return toast("Confirm your email, then sign in here to keep editing.");
@@ -330,9 +341,13 @@ function Studio() {
       />
       <header>
         <div className="row">
-          <div className="logo">
+          <a
+            className="logo"
+            href={user ? "/dashboard" : "/"}
+            aria-label={user ? "Dashboard" : "Home"}
+          >
             G6<span>.</span>
-          </div>
+          </a>
           <i />
           <strong className="hide">Profile studio</strong>
           {!preview && (
@@ -588,6 +603,9 @@ function Studio() {
               ) : user ? (
                 <>
                   <p>{user.email}</p>
+                  <a className="plain full" href="/dashboard">
+                    Account overview
+                  </a>
                   {published && (
                     <>
                       <a href={"/" + published} target="_blank">
@@ -646,16 +664,21 @@ function Studio() {
                   </label>
                   <button
                     className="primary full"
-                    onClick={(e) => run(() => sign(e, false))}
+                    onClick={(e) => run(() => sign(e))}
                   >
                     Sign in
                   </button>
-                  <button
+                  <a
                     className="plain full"
-                    onClick={(e) => run(() => sign(e, true))}
+                    href="/signup"
+                    target="_blank"
+                    rel="noreferrer"
                   >
-                    Create account
-                  </button>
+                    Create account in a new tab
+                  </a>
+                  <a className="plain full" href="/login">
+                    Google, Discord or password reset
+                  </a>
                 </form>
               ))}
             {modal === "Premium" && (
@@ -717,5 +740,13 @@ function Studio() {
   );
 }
 createRoot(document.getElementById("root")).render(
-  route && route !== "spotify" ? <Public /> : <Studio />,
+  !route ? (
+    <Home />
+  ) : route === "studio" || route === "spotify" ? (
+    <Studio />
+  ) : routes.includes(route) ? (
+    <Account route={route} />
+  ) : (
+    <Public />
+  ),
 );

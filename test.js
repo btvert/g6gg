@@ -58,14 +58,22 @@ test("Spotify exports count both history formats and ignore podcasts", () => {
 });
 test("server gates publishing and rejects unsigned and unpaid checkout", async (t) => {
   const owner = crypto.randomUUID();
-  let premium = false,
+  let verified = true,
+    confirmed = true,
+    premium = false,
     page = null;
   const mock = http.createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
     let raw = "";
     for await (const c of req) raw += c;
     const json = (v) => res.end(JSON.stringify(v));
-    if (req.url === "/auth/v1/user") return json({ id: owner });
+    if (req.url === "/auth/v1/user")
+      return json({
+        id: owner,
+        email_confirmed_at: confirmed ? new Date().toISOString() : null,
+      });
+    if (req.url.startsWith("/rest/v1/g6_verifications"))
+      return json(verified ? [{ owner }] : []);
     if (req.url.startsWith("/rest/v1/g6_hosts")) return json([]);
     if (req.url.startsWith("/rest/v1/g6_lifetime")) {
       if (req.method === "POST") {
@@ -120,6 +128,17 @@ test("server gates publishing and rejects unsigned and unpaid checkout", async (
       body: JSON.stringify(data),
     });
   const auth = { Authorization: "Bearer fake" };
+  verified = false;
+  assert.equal(
+    (await (await post("save", {}, auth)).json()).code,
+    "activation_required",
+  );
+  assert.equal((await post("activate", {}, auth)).status, 503);
+  assert.equal((await post("signup-ticket", {})).status, 503);
+  verified = true;
+  confirmed = false;
+  assert.equal((await post("save", {}, auth)).status, 403);
+  confirmed = true;
   const p = {
     ...fresh(),
     handle: "nova",
@@ -255,4 +274,59 @@ test("legacy pages render without new fields and badges cannot be forged", async
   assert.equal(p.premium, undefined);
   assert.equal(p.hasHost, undefined);
   assert.deepEqual(media(p), []);
+});
+
+test("G6 routes are reserved and new signup options default to off", async () => {
+  const { routes } = await import("./routes.js");
+  const { options } = await import("./access.js");
+  for (const handle of routes)
+    assert.equal(publishable({ ...fresh(), handle }), false);
+  const env = {
+    SITE_URL: "https://g6gg.vercel.app",
+    EMAIL_SIGNUP_ENABLED: "true",
+    GOOGLE_OAUTH_ENABLED: "true",
+  };
+  assert.deepEqual(options(env, {}), {
+    captcha: null,
+    emailSignup: false,
+    providers: [],
+  });
+  Object.assign(env, {
+    RECAPTCHA_SECRET_KEY: "private",
+    RECAPTCHA_SITE_KEY: "public",
+  });
+  assert.deepEqual(options(env, {}), {
+    captcha: "public",
+    emailSignup: true,
+    providers: ["google"],
+  });
+});
+test("reCAPTCHA requires server verification with a successful response for this hostname", async () => {
+  const { checkCaptcha } = await import("./access.js");
+  const env = {
+    SITE_URL: "https://g6gg.vercel.app",
+    RECAPTCHA_SECRET_KEY: "fake",
+  };
+  let calls = 0;
+  const reply = (hostname, success) => async (url, init) => {
+    calls++;
+    assert.equal(url, "https://www.google.com/recaptcha/api/siteverify");
+    assert.equal(init.method, "POST");
+    assert.equal(init.body.get("response"), "proof");
+    return { ok: true, json: async () => ({ hostname, success }) };
+  };
+  assert.equal(await checkCaptcha("", env, reply("", true)), false);
+  assert.equal(calls, 0);
+  assert.equal(
+    await checkCaptcha("proof", env, reply("wrong.example", true)),
+    false,
+  );
+  assert.equal(
+    await checkCaptcha("proof", env, reply("g6gg.vercel.app", false)),
+    false,
+  );
+  assert.equal(
+    await checkCaptcha("proof", env, reply("g6gg.vercel.app", true)),
+    true,
+  );
 });

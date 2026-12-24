@@ -1,3 +1,4 @@
+import { installAccess, options } from "./access.js";
 import express from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
@@ -39,6 +40,15 @@ app.use(
   helmet({
     contentSecurityPolicy: {
       directives: {
+        "script-src": [
+          "'self'",
+          "https://www.google.com/recaptcha/",
+          "https://www.gstatic.com/recaptcha/",
+        ],
+        "frame-src": [
+          "https://www.google.com/recaptcha/",
+          "https://recaptcha.google.com/recaptcha/",
+        ],
         "media-src": ["'self'", "blob:", "https://*.supabase.co"],
         "img-src": [
           "https://cdn.discordapp.com",
@@ -56,6 +66,7 @@ app.use(
         "connect-src": [
           "'self'",
           "https://*.supabase.co",
+          "https://www.google.com/recaptcha/",
           "https://accounts.spotify.com",
           "https://api.spotify.com",
           "https://api.lanyard.rest",
@@ -128,6 +139,7 @@ app.use(
 );
 app.get("/api/config", (req, res) =>
   res.json({
+    ...options(e, db),
     url: db ? url : null,
     key: db ? key : null,
     paid,
@@ -212,15 +224,7 @@ app.get(
     });
   },
 );
-app.use("/api", async (req, res, next) => {
-  if (!db) return fail(res, "Accounts are not configured on this server.", 503);
-  const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
-  if (!token) return fail(res, "Sign in first.", 401);
-  const { data, error } = await db.auth.getUser(token);
-  if (error || !data.user) return fail(res, "Please sign in again.", 401);
-  req.owner = data.user.id;
-  next();
-});
+installAccess(app, db, e, fail);
 async function premium(owner) {
   return !!(
     await db
@@ -391,9 +395,9 @@ app.post("/api/checkout", async ({ owner: buyer, body }, res) => {
       metadata: { g6: owner, product, buyer },
       success_url:
         e.SITE_URL +
-        "/?payment=complete&product=" +
+        "/studio?payment=complete&product=" +
         (body?.gift ? "gift" : product),
-      cancel_url: e.SITE_URL + "/",
+      cancel_url: e.SITE_URL + "/studio",
     },
     {
       idempotencyKey:

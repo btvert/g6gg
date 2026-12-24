@@ -1,3 +1,4 @@
+import { validHandle } from "./routes.js";
 import {
   switches,
   profileLayouts,
@@ -119,18 +120,7 @@ export const profile = z.object({
 });
 export function publishable(p) {
   return (
-    /^[a-z0-9_]{3,24}$/.test(p.handle) &&
-    ![
-      "api",
-      "assets",
-      "auth",
-      "studio",
-      "spotify",
-      "admin",
-      "support",
-      "login",
-      "settings",
-    ].includes(p.handle) &&
+    validHandle(p.handle) &&
     p.links.every((l) => (l.mode === "Text" ? l.text?.trim() : l.url)) &&
     (p.tracks || []).every((t) => t.title.trim()) &&
     (!(p.presence || p.discordAvatar || p.decoration) || !!p.discord)

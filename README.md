@@ -1,10 +1,10 @@
 # G6.gg
 
-G6 is a React profile editor with a Node 24 server. The root opens the editor and /your_handle serves the published snapshot. New profiles display only a background and avatar. Guest edits stay in memory. Sign in and use Save draft to persist changes privately. Publish updates the public snapshot. Unpublishing releases the handle.
+G6 is a React profile editor with a Node 24 server. The root opens the marketing page, /studio opens the editor, /dashboard shows account progress and /your_handle serves the published snapshot. New profiles display only a background and avatar. Guest edits stay in memory. Sign in and use Save draft to persist changes privately. Publish updates the public snapshot. Unpublishing releases the handle.
 
 ## Start locally
 
-Run npm ci, npm test, npm run build and npm start. Open http://localhost:3000. Rebuild after editing the frontend. With no environment variables the editor works in guest mode. For a connected server, copy .env.example to .env and run node --env-file=.env server.js after building.
+Run npm ci, npm test, npm run build and npm start. Open http://localhost:3000. Rebuild after editing the frontend. With no environment variables the editor works in guest mode. See [account setup](ACCOUNT_SETUP.md) to enable signup. For a connected server, copy .env.example to .env and run node --env-file=.env server.js after building.
 
 ## Azure launch
 

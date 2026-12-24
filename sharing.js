@@ -1,3 +1,4 @@
+import { routes } from "./routes.js";
 import { resolveTxt } from "node:dns/promises";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -200,14 +201,12 @@ export async function addImage(db, storage, owner, bytes, title, res) {
     contentType: "image/webp",
   });
   if (error) throw error;
-  const result = await db
-    .from("g6_shares")
-    .insert({
-      owner,
-      id,
-      title: String(title || "Image").slice(0, 100),
-      bytes: bytes.length,
-    });
+  const result = await db.from("g6_shares").insert({
+    owner,
+    id,
+    title: String(title || "Image").slice(0, 100),
+    bytes: bytes.length,
+  });
   if (result.error) {
     await storage.remove([key]);
     throw result.error;
@@ -223,7 +222,7 @@ const escape = (s) =>
 export async function metadata(db, req, res) {
   const html = await readFile("dist/index.html", "utf8");
   const handle = req.params.handle.toLowerCase();
-  if (!db || handle === "spotify" || !/^[a-z0-9_]{3,24}$/.test(handle))
+  if (!db || routes.includes(handle) || !/^[a-z0-9_]{3,24}$/.test(handle))
     return res.send(html);
   const { data } = await db
     .from("g6_pages")
@@ -253,5 +252,9 @@ export async function metadata(db, req, res) {
         '">',
       '<meta name="twitter:card" content="summary_large_image">',
     );
-  res.send(html.replace(/<title>.*?<\/title>/, () => tags.join("\n")));
+  res.send(
+    html
+      .replace(/<meta name="description"[^>]*>/, "")
+      .replace(/<title>.*?<\/title>/, () => tags.join("\n")),
+  );
 }

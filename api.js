@@ -1,7 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
 export const config = await fetch("/api/config").then((r) => r.json());
 export const auth = config.url
-  ? createClient(config.url, config.key).auth
+  ? createClient(config.url, config.key, {
+      auth: {
+        flowType: "pkce",
+        detectSessionInUrl: ["/auth", "/reset"].includes(
+          location.pathname.replace(/\/$/, ""),
+        ),
+      },
+    }).auth
   : null;
 export async function api(path, data) {
   const session = (await auth?.getSession())?.data.session;
@@ -17,6 +24,7 @@ export async function api(path, data) {
   const v = await r
     .json()
     .catch(() => ({ error: "Server unavailable. Try again shortly." }));
-  if (!r.ok || v.error) throw Error(v.error);
+  if (!r.ok || v.error)
+    throw Object.assign(Error(v.error), { code: v.code, status: r.status });
   return v;
 }

@@ -27,7 +27,7 @@ export async function connect(client_id) {
 }
 export async function spotify(client_id) {
   const q = new URLSearchParams(location.search);
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", "/studio");
   const saved = JSON.parse(sessionStorage.getItem("spotify"));
   sessionStorage.removeItem("spotify");
   if (!saved || q.get("state") !== saved.state || !q.get("code"))

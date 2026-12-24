@@ -24,7 +24,7 @@ jobs:
         if: vars.AZURE_WEBAPP_NAME != ''
         run: |
           npm prune --omit=dev
-          zip -qr g6.zip dist node_modules package.json package-lock.json server.js model.js schema.js providers.js fonts.json sharing.js extras.js
+          zip -qr g6.zip dist node_modules package.json package-lock.json server.js model.js schema.js providers.js fonts.json sharing.js extras.js routes.js access.js
       - uses: azure/webapps-deploy@v3
         if: vars.AZURE_WEBAPP_NAME != ''
         with:
