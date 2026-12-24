@@ -2,31 +2,31 @@ import { rateLimit } from "express-rate-limit";
 
 export function options(env, db) {
   const enabled = Boolean(
-    db && env.SITE_URL && env.RECAPTCHA_SECRET_KEY && env.RECAPTCHA_SITE_KEY,
+    db && env.SITE_URL && env.TURNSTILE_SECRET_KEY && env.TURNSTILE_SITE_KEY,
   );
   return {
-    captcha: enabled ? env.RECAPTCHA_SITE_KEY : null,
+    captcha: enabled ? env.TURNSTILE_SITE_KEY : null,
     emailSignup: enabled && env.EMAIL_SIGNUP_ENABLED === "true",
     providers: ["google", "discord"].filter(
       (p) => enabled && env[p.toUpperCase() + "_OAUTH_ENABLED"] === "true",
     ),
   };
 }
-export async function checkCaptcha(token, env, request = fetch) {
+export async function checkCaptcha(token, env, action, request = fetch) {
   if (
     !token ||
     typeof token !== "string" ||
-    token.length > 8192 ||
-    !env.RECAPTCHA_SECRET_KEY ||
+    token.length > 2048 ||
+    !env.TURNSTILE_SECRET_KEY ||
     !env.SITE_URL
   )
     return false;
   const response = await request(
-    "https://www.google.com/recaptcha/api/siteverify",
+    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
     {
       method: "POST",
       body: new URLSearchParams({
-        secret: env.RECAPTCHA_SECRET_KEY,
+        secret: env.TURNSTILE_SECRET_KEY,
         response: token,
       }),
       signal: AbortSignal.timeout(7000),
@@ -36,6 +36,7 @@ export async function checkCaptcha(token, env, request = fetch) {
   const result = await response.json();
   return (
     result.success === true &&
+    result.action === action &&
     result.hostname === new URL(env.SITE_URL).hostname
   );
 }
@@ -46,11 +47,13 @@ export function installAccess(app, db, env, fail) {
     if (!config.captcha)
       return fail(res, "Registration is currently unavailable.", 503);
     try {
-      if (await checkCaptcha(req.body?.captcha, env)) return next();
+      const action =
+        req.route.path === "/api/signup-ticket" ? "signup" : "activate";
+      if (await checkCaptcha(req.body?.captcha, env, action)) return next();
     } catch {
       return fail(res, "Verification unavailable. Please retry.", 503);
     }
-    return fail(res, "Please complete a fresh reCAPTCHA challenge.", 403);
+    return fail(res, "Please complete a fresh Turnstile challenge.", 403);
   }
   app.post("/api/signup-ticket", throttle, challenge, async (req, res) => {
     if (!config.emailSignup)
@@ -101,12 +104,10 @@ export function installAccess(app, db, env, fail) {
       .maybeSingle()
       .throwOnError();
     if (!data)
-      return res
-        .status(403)
-        .json({
-          code: "activation_required",
-          error: "Finish verifying your account.",
-        });
+      return res.status(403).json({
+        code: "activation_required",
+        error: "Finish verifying your account.",
+      });
     next();
   });
 }

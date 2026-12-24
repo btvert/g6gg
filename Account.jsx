@@ -40,17 +40,18 @@ const providers = {
 const params = new URLSearchParams(location.search);
 const claim = params.get("handle") || sessionStorage.getItem("g6-claim") || "";
 let loader;
-function Captcha({ onChange }) {
+function Captcha({ onChange, action }) {
   const ref = useRef();
   const [failed, fail] = useState(false);
   useEffect(() => {
-    let active = true;
+    let active = true,
+      widget;
     if (!loader)
       loader = new Promise((resolve, reject) => {
-        window.g6CaptchaReady = () => resolve(window.grecaptcha);
+        window.g6CaptchaReady = () => resolve(window.turnstile);
         const s = document.createElement("script");
         s.src =
-          "https://www.google.com/recaptcha/api.js?onload=g6CaptchaReady&render=explicit";
+          "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=g6CaptchaReady&render=explicit";
         s.async = true;
         s.onerror = reject;
         document.head.append(s);
@@ -58,11 +59,15 @@ function Captcha({ onChange }) {
     loader
       .then((g) => {
         if (active)
-          g.render(ref.current, {
+          widget = g.render(ref.current, {
+            action,
             sitekey: config.captcha,
             theme: "dark",
-            size: ref.current.clientWidth < 304 ? "compact" : "normal",
-            callback: onChange,
+            size: ref.current.clientWidth < 300 ? "compact" : "flexible",
+            callback: (value) => {
+              fail(false);
+              onChange(value);
+            },
             "expired-callback": () => onChange(""),
             "error-callback": () => {
               onChange("");
@@ -73,13 +78,15 @@ function Captcha({ onChange }) {
       .catch(() => fail(true));
     return () => {
       active = false;
+      if (widget != null) window.turnstile.remove(widget);
     };
   }, []);
   return (
-    <div className="challenge" ref={ref}>
+    <div className="challenge">
+      <div ref={ref} />
       {failed && (
         <small role="alert">
-          Could not load reCAPTCHA. Refresh this page to retry.
+          Could not load Turnstile. Refresh this page to retry.
         </small>
       )}
     </div>
@@ -316,7 +323,13 @@ function AuthBox({ mode }) {
                 Forgot password?
               </a>
             )}
-            {challenge && ready && <Captcha key={cycle} onChange={token} />}
+            {challenge && ready && (
+              <Captcha
+                action={signup ? "signup" : "activate"}
+                key={cycle}
+                onChange={token}
+              />
+            )}
             {!ready && (
               <div className="notice">
                 {signup

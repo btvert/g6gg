@@ -40,15 +40,8 @@ app.use(
   helmet({
     contentSecurityPolicy: {
       directives: {
-        "script-src": [
-          "'self'",
-          "https://www.google.com/recaptcha/",
-          "https://www.gstatic.com/recaptcha/",
-        ],
-        "frame-src": [
-          "https://www.google.com/recaptcha/",
-          "https://recaptcha.google.com/recaptcha/",
-        ],
+        "script-src": ["'self'", "https://challenges.cloudflare.com"],
+        "frame-src": ["https://challenges.cloudflare.com"],
         "media-src": ["'self'", "blob:", "https://*.supabase.co"],
         "img-src": [
           "https://cdn.discordapp.com",
@@ -66,7 +59,7 @@ app.use(
         "connect-src": [
           "'self'",
           "https://*.supabase.co",
-          "https://www.google.com/recaptcha/",
+          "https://challenges.cloudflare.com",
           "https://accounts.spotify.com",
           "https://api.spotify.com",
           "https://api.lanyard.rest",

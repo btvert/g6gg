@@ -282,7 +282,7 @@ test("G6 routes are reserved and new signup options default to off", async () =>
   for (const handle of routes)
     assert.equal(publishable({ ...fresh(), handle }), false);
   const env = {
-    SITE_URL: "https://g6gg.vercel.app",
+    SITE_URL: "https://www.g6.gg",
     EMAIL_SIGNUP_ENABLED: "true",
     GOOGLE_OAUTH_ENABLED: "true",
   };
@@ -292,8 +292,8 @@ test("G6 routes are reserved and new signup options default to off", async () =>
     providers: [],
   });
   Object.assign(env, {
-    RECAPTCHA_SECRET_KEY: "private",
-    RECAPTCHA_SITE_KEY: "public",
+    TURNSTILE_SECRET_KEY: "private",
+    TURNSTILE_SITE_KEY: "public",
   });
   assert.deepEqual(options(env, {}), {
     captcha: "public",
@@ -301,32 +301,59 @@ test("G6 routes are reserved and new signup options default to off", async () =>
     providers: ["google"],
   });
 });
-test("reCAPTCHA requires server verification with a successful response for this hostname", async () => {
+test("Turnstile requires server verification with a successful response for this hostname", async () => {
   const { checkCaptcha } = await import("./access.js");
   const env = {
-    SITE_URL: "https://g6gg.vercel.app",
-    RECAPTCHA_SECRET_KEY: "fake",
+    SITE_URL: "https://www.g6.gg",
+    TURNSTILE_SECRET_KEY: "fake",
   };
   let calls = 0;
-  const reply = (hostname, success) => async (url, init) => {
-    calls++;
-    assert.equal(url, "https://www.google.com/recaptcha/api/siteverify");
-    assert.equal(init.method, "POST");
-    assert.equal(init.body.get("response"), "proof");
-    return { ok: true, json: async () => ({ hostname, success }) };
-  };
-  assert.equal(await checkCaptcha("", env, reply("", true)), false);
+  const reply =
+    (hostname, success, action = "signup") =>
+    async (url, init) => {
+      calls++;
+      assert.equal(
+        url,
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      );
+      assert.equal(init.method, "POST");
+      assert.equal(init.body.get("response"), "proof");
+      return { ok: true, json: async () => ({ hostname, success, action }) };
+    };
+  assert.equal(await checkCaptcha("", env, "signup", reply("", true)), false);
   assert.equal(calls, 0);
   assert.equal(
-    await checkCaptcha("proof", env, reply("wrong.example", true)),
+    await checkCaptcha("proof", env, "activate", reply("www.g6.gg", true)),
     false,
   );
   assert.equal(
-    await checkCaptcha("proof", env, reply("g6gg.vercel.app", false)),
+    await checkCaptcha(
+      "proof",
+      env,
+      "activate",
+      reply("www.g6.gg", true, "activate"),
+    ),
+    true,
+  );
+  assert.equal(
+    await checkCaptcha(
+      "x".repeat(2049),
+      env,
+      "signup",
+      reply("www.g6.gg", true),
+    ),
     false,
   );
   assert.equal(
-    await checkCaptcha("proof", env, reply("g6gg.vercel.app", true)),
+    await checkCaptcha("proof", env, "signup", reply("wrong.example", true)),
+    false,
+  );
+  assert.equal(
+    await checkCaptcha("proof", env, "signup", reply("www.g6.gg", false)),
+    false,
+  );
+  assert.equal(
+    await checkCaptcha("proof", env, "signup", reply("www.g6.gg", true)),
     true,
   );
 });
