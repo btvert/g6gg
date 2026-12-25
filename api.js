@@ -1,5 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
-export const config = await fetch("/api/config").then((r) => r.json());
+const legal =
+  ["privacy.g6.gg", "terms.g6.gg"].includes(location.hostname) ||
+  ["/privacy", "/terms"].includes(location.pathname.replace(/\/$/, ""));
+export const config = legal
+  ? {}
+  : await fetch("/api/config").then((r) => r.json());
 export const auth = config.url
   ? createClient(config.url, config.key, {
       auth: {

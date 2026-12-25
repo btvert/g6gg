@@ -1,6 +1,12 @@
-import { assets } from "./extras";
+import {
+  assets,
+  sectionOf,
+  sectionsOf,
+  maxBlocks,
+  maxSectionBlocks,
+} from "./extras";
 import { Host, Buy } from "./Host";
-import { Images, Music } from "lucide-react";
+import { Images, Music, Layers } from "lucide-react";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -28,6 +34,7 @@ import { connect, spotify } from "./spotify.js";
 import { fresh, block, platforms, listening, gates, item } from "./model.js";
 import { Page, Icon } from "./Page.jsx";
 import { Panel, Button } from "./controls.jsx";
+import { Legal, Leaderboard } from "./PublicExtras.jsx";
 import { Home } from "./Home";
 import { Account } from "./Account";
 import { routes, validHandle } from "./routes";
@@ -35,10 +42,13 @@ import "./style.css";
 import "./site.css";
 const query = new URLSearchParams(location.search);
 const initialTab = query.get("tab");
-const route = location.pathname.slice(1).replace(/\/$/, "");
+const route = ["privacy.g6.gg", "terms.g6.gg"].includes(location.hostname)
+  ? location.hostname.split(".")[0]
+  : location.pathname.slice(1).replace(/\/$/, "");
 const tabs = {
   Profile: UserRound,
   Blocks,
+  Pages: Layers,
   Design: Palette,
   Links: Link2,
   Audio: Music,
@@ -70,6 +80,7 @@ function Studio() {
       Object.hasOwn(tabs, initialTab) ? initialTab : "Profile",
     ),
     [selected, pick] = useState(-1),
+    [targetSection, setTargetSection] = useState(0),
     [images, setImages] = useState({}),
     [modal, open] = useState(initialTab === "Premium" ? "Premium" : ""),
     [message, notify] = useState(""),
@@ -129,9 +140,19 @@ function Studio() {
     }
   }
   function append(list, base = p) {
-    if (base.blocks.length + list.length > 24)
-      throw Error("Up to 24 blocks per page.");
-    change({ ...base, blocks: [...base.blocks, ...list] });
+    const section = Math.min(targetSection, sectionsOf(base).length - 1);
+    if (
+      base.blocks.length + list.length > maxBlocks ||
+      base.blocks.filter((b) => sectionOf(b) === section).length + list.length >
+        maxSectionBlocks
+    ) {
+      toast("Limit reached: 24 blocks per page, 60 total.");
+      return;
+    }
+    change({
+      ...base,
+      blocks: [...base.blocks, ...list.map((b) => ({ ...b, section }))],
+    });
     open("");
     navigate("Blocks", base.blocks.length);
   }
@@ -246,7 +267,9 @@ function Studio() {
           ? "audio"
           : id === next.cursor
             ? "upload?cursor=1"
-            : "upload",
+            : id === next.favicon
+              ? "upload?favicon=1"
+              : "upload",
         file,
       );
       setImages((old) => ({ ...old, [result.id]: result.src }));
@@ -346,7 +369,7 @@ function Studio() {
             href={user ? "/dashboard" : "/"}
             aria-label={user ? "Dashboard" : "Home"}
           >
-            G6<span>.</span>
+            <img src="/logo.png" alt="G6" />
           </a>
           <i />
           <strong className="hide">Profile studio</strong>
@@ -436,13 +459,20 @@ function Studio() {
                   patch,
                   images,
                   upload,
-                  open,
+                  open: (name) => {
+                    if (name === "Add block") setTargetSection(0);
+                    open(name);
+                  },
                   selected,
                   run,
                   importData,
                   avatar,
                 }}
                 setSelected={(i) => navigate("Blocks", i)}
+                addSectionBlock={(i) => {
+                  setTargetSection(i);
+                  open("Add block");
+                }}
               />
             )}
           </div>
@@ -472,7 +502,13 @@ function Studio() {
           />
         </div>
         {!preview && (
-          <button className="add" onClick={() => open("Add block")}>
+          <button
+            className="add"
+            onClick={() => {
+              setTargetSection(0);
+              open("Add block");
+            }}
+          >
             <Plus size={19} />
             Add block
           </button>
@@ -500,6 +536,36 @@ function Studio() {
                   Custom favorites
                   <Plus size={17} />
                 </button>
+                <div className="tiles">
+                  <button
+                    onClick={() =>
+                      append([
+                        {
+                          ...block("", "About me", "List"),
+                          wide: true,
+                          text: "",
+                        },
+                      ])
+                    }
+                  >
+                    <BookOpen />
+                    Text section
+                  </button>
+                  <button
+                    onClick={() =>
+                      append([
+                        {
+                          ...block("", "Featured project", "Spotlight"),
+                          wide: true,
+                          items: [item()],
+                        },
+                      ])
+                    }
+                  >
+                    <Images />
+                    Featured project
+                  </button>
+                </div>
                 <h3>Gaming</h3>
                 <div className="tiles">
                   {platforms.slice(0, 8).map((s) => (
@@ -748,7 +814,11 @@ function Studio() {
   );
 }
 createRoot(document.getElementById("root")).render(
-  !route ? (
+  route === "privacy" || route === "terms" ? (
+    <Legal kind={route} />
+  ) : route === "leaderboard" ? (
+    <Leaderboard />
+  ) : !route ? (
     <Home />
   ) : route === "studio" || route === "spotify" ? (
     <Studio />

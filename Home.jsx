@@ -28,7 +28,7 @@ export const community = "https://discord.gg/hCFpfkVPB3";
 export function Brand() {
   return (
     <a className="gbrand" href="/" aria-label="G6 home">
-      G6<span>.</span>
+      <img src="/logo.png" alt="G6" />
     </a>
   );
 }
@@ -43,6 +43,7 @@ export function Nav() {
       <div className="navlinks">
         <a href="/#features">Features</a>
         <a href="/#pricing">Pricing</a>
+        <a href="/leaderboard">Leaderboard</a>
         <a href="/#faq">FAQ</a>
         <a href={community} target="_blank" rel="noreferrer">
           <SiDiscord size={17} /> Discord
@@ -204,6 +205,7 @@ const plans = [
     [
       "One public profile",
       "Gaming and music blocks",
+      "Custom fonts",
       "Social links and view counts",
     ],
     "Get started",
@@ -215,7 +217,8 @@ const plans = [
     "More ways to customize.",
     [
       "Premium badge and layouts",
-      "Custom fonts and effects",
+      "Special profile and border effects",
+      "Up to five scrolling profile pages",
       "Search and share previews",
     ],
     "Explore Premium",
@@ -369,6 +372,8 @@ export function Home() {
         <a href="/signup">Sign up</a>
         <a href="/studio">Studio</a>
         <a href="#faq">Help</a>
+        <a href="https://privacy.g6.gg/">Privacy</a>
+        <a href="https://terms.g6.gg/">Terms</a>
         <a href={community}>Discord</a>
       </div>
     </div>

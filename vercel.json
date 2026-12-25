@@ -10,6 +10,7 @@
     { "source": "/api/:path*", "destination": "/api/g6" },
     { "source": "/s/:id", "destination": "/api/g6" },
     { "source": "/social-card/:handle", "destination": "/api/g6" },
+    { "source": "/profile-icon/:handle", "destination": "/api/g6" },
     { "source": "/:handle([a-zA-Z0-9_]{1,24})", "destination": "/api/g6" }
   ]
 }

@@ -385,6 +385,10 @@ function AuthBox({ mode }) {
       <a className="try" href={community}>
         <SiDiscord /> Get help on Discord
       </a>
+      <div className="legal-auth">
+        <a href="https://privacy.g6.gg/">Privacy policy</a> ·{" "}
+        <a href="https://terms.g6.gg/">Terms of service</a>
+      </div>
     </div>
   );
 }

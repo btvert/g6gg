@@ -56,17 +56,44 @@ export const brands = {
 };
 export const profileLayouts = ["Classic", "Stack", "Editorial"];
 export const scenery = ["None", "Snow", "Rain", "Stars", "Aurora"];
-export const lettering = ["None", "Shimmer", "Rainbow", "Pulse"];
+export const lettering = [
+  "None",
+  "Shimmer",
+  "Rainbow",
+  "Pulse",
+  "Neon",
+  "Outline",
+  "Retro shadow",
+];
+export const alignments = ["left", "center", "right"];
+export const maxSections = 5;
+export const maxBlocks = 60;
+export const maxSectionBlocks = 24;
+export function sectionOf(b) {
+  return b.section || 0;
+}
+export function sectionsOf(p) {
+  return p.sections?.length ? p.sections : [""];
+}
+export function alignment(p, key) {
+  return p[key] || (p.layout === "Editorial" ? "left" : "center");
+}
+export function avatarRoundness(p) {
+  return p.avatarRadius ?? (p.layout === "Editorial" ? 25 : 50);
+}
+
 export const switches = {
   gradient: "Profile gradient",
   swap: "Swap box colors",
   mono: "Monochrome icons",
+  glowText: "Profile text glow",
   glowName: "Username glow",
   glowLinks: "Social glow",
   glowBadges: "Badge glow",
   animated: "Animated tab title",
   typewriter: "Typewriter bio",
   showViews: "Show views",
+  leaderboard: "List profile on leaderboard",
   showUid: "Show UID",
   badges: "Show account badges",
   volume: "Volume control",
@@ -77,6 +104,19 @@ export const switches = {
 };
 export function defaults() {
   return {
+    sections: [""],
+    favicon: "",
+    nameColor: "",
+    avatarBorderColor: "#f6f5ff",
+    avatarBorderWidth: 4,
+    avatarRadius: null,
+    nameAlign: "",
+    factsAlign: "",
+    bioAlign: "",
+    socialsAlign: "",
+    glowNameColor: "",
+    glowTextColor: "",
+    textEffect: "None",
     phrases: [],
     location: "",
     pronouns: "",
@@ -97,7 +137,14 @@ export function defaults() {
     ...Object.fromEntries(
       Object.keys(switches).map((k) => [
         k,
-        ["badges", "volume", "mono"].includes(k),
+        [
+          "badges",
+          "volume",
+          "mono",
+          "showViews",
+          "showUid",
+          "leaderboard",
+        ].includes(k),
       ]),
     ),
   };
@@ -111,6 +158,7 @@ export function assets(p) {
     [p, "right"],
     [p, "cursor"],
     [p, "shareImage"],
+    [p, "favicon"],
     ...(p.tracks || []).flatMap((t) => [
       [t, "cover"],
       [t, "file"],

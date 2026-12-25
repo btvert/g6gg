@@ -4,6 +4,13 @@ import {
   profileLayouts,
   scenery,
   lettering,
+  alignments,
+  alignment,
+  avatarRoundness,
+  sectionsOf,
+  sectionOf,
+  maxSections,
+  maxSectionBlocks,
 } from "./extras.js";
 import React from "react";
 import {
@@ -16,6 +23,9 @@ import {
   Plus,
   Pencil,
   Check,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
 } from "lucide-react";
 import {
   families,
@@ -135,6 +145,30 @@ export function actions(arr, i, change) {
     </>
   );
 }
+function AlignButtons({ label, value, change }) {
+  return (
+    <div className="alignment">
+      <span>{label}</span>
+      <div role="group" aria-label={label}>
+        {alignments.map((a, i) => {
+          const Icon = [AlignLeft, AlignCenter, AlignRight][i];
+          return (
+            <button
+              key={a}
+              type="button"
+              title={label + " " + a}
+              aria-label={label + " " + a}
+              aria-pressed={value === a}
+              onClick={() => change(a)}
+            >
+              <Icon size={17} />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 export function Panel({
   tab,
   p,
@@ -147,6 +181,7 @@ export function Panel({
   run,
   importData,
   avatar,
+  addSectionBlock,
 }) {
   const field = (k, label, max, hint) => (
     <Field
@@ -169,22 +204,25 @@ export function Panel({
       {label}
       <input
         type="color"
-        value={p[k]}
+        value={
+          p[k] ||
+          (k === "nameColor" || k === "glowTextColor" ? p.ink : p.accent)
+        }
         onChange={(e) => patch({ [k]: e.target.value })}
       />
     </label>
   );
-  const range = (k, label, unit, max) => (
+  const range = (k, label, unit, max, current = p[k]) => (
     <label>
       {label}
       <span className="badge">
-        {p[k]}
+        {current}
         {unit}
       </span>
       <input
         type="range"
         max={max}
-        value={p[k]}
+        value={current}
         onChange={(e) => patch({ [k]: +e.target.value })}
       />
     </label>
@@ -326,6 +364,10 @@ export function Panel({
           </div>
         </label>
         {field("name", "Display name", 40, "Your name")}
+        {file("favicon", "Custom browser favicon")}
+        <small>
+          Empty uses the G6 logo. The icon appears on your published page.
+        </small>
         <Field
           area
           label="Bio"
@@ -336,7 +378,7 @@ export function Panel({
         {field("location", "Location")}
         {field("pronouns", "Pronouns", 40)}
         {field("occupation", "Occupation")}
-        {toggles("showUid", "showViews", "badges")}
+        {toggles("showUid", "showViews", "leaderboard", "badges")}
         <details>
           <summary>
             Discord widgets <ChevronDown size={16} />
@@ -399,7 +441,39 @@ export function Panel({
         <h2>Design</h2>
         {select("layout", "Profile layout", profileLayouts)}
         {select("scene", "Background effects", scenery)}
-        {select("lettering", "Username effects", lettering)}
+        {select("lettering", "Name effects", lettering)}
+        {select("textEffect", "Profile text effects", lettering)}
+        <h3>Avatar</h3>
+        {color("avatarBorderColor", "Border color")}
+        {range("avatarBorderWidth", "Border thickness", " px", 20)}
+        {range("avatarRadius", "Avatar roundness", "%", 50, avatarRoundness(p))}
+        <button
+          className="plain full"
+          onClick={() =>
+            patch({
+              avatarBorderWidth: 4,
+              avatarBorderColor: "#f6f5ff",
+              avatarRadius: null,
+            })
+          }
+        >
+          Reset avatar style
+        </button>
+        <h3>Alignment</h3>
+        {[
+          ["nameAlign", "Name"],
+          ["factsAlign", "Location, pronouns & occupation"],
+          ["bioAlign", "Bio"],
+          ["socialsAlign", "Social row"],
+        ].map(([k, label]) => (
+          <AlignButtons
+            key={k}
+            {...{ label }}
+            value={alignment(p, k)}
+            change={(v) => patch({ [k]: v })}
+          />
+        ))}
+
         {toggles("typewriter", "panel")}
         {p.typewriter && (
           <details open>
@@ -439,11 +513,17 @@ export function Panel({
         {range("opacity", "Opacity", "%", 100)}
         {color("surface", "Block color")}
         {color("ink", "Text color")}
+        {color("nameColor", "Name color")}
+        <button className="plain full" onClick={() => patch({ nameColor: "" })}>
+          Match name to text color
+        </button>
         {color("accent", "Accent color")}
         {color("iconColor", "Icon color")}
         {toggles("gradient", "swap", "mono")}
         <h3>Glow settings</h3>
-        {toggles("glowName", "glowLinks", "glowBadges")}
+        {toggles("glowName", "glowText", "glowLinks", "glowBadges")}
+        {color("glowNameColor", "Name glow color")}
+        {color("glowTextColor", "Text glow color")}
         <Select
           label="Frame effect"
           options={frames}
@@ -467,6 +547,99 @@ export function Panel({
         <small>Override these styles inside individual blocks.</small>
       </>
     );
+  if (tab === "Pages") {
+    const sections = sectionsOf(p);
+    function remove(i) {
+      if (
+        !confirm(
+          "Remove this page? Its blocks will move to the first available page.",
+        )
+      )
+        return;
+      const others = sections.filter((_, j) => i !== j),
+        counts = others.map(
+          (_, j) =>
+            p.blocks.filter((b) => sectionOf(b) === (j >= i ? j + 1 : j))
+              .length,
+        );
+      const blocks = p.blocks.map((b) => {
+        const old = sectionOf(b);
+        if (old !== i) return { ...b, section: old > i ? old - 1 : old };
+        const to = counts.findIndex((n) => n < maxSectionBlocks);
+        if (to < 0) return null;
+        counts[to]++;
+        return { ...b, section: to };
+      });
+      if (blocks.includes(null)) {
+        alert("Move or remove some blocks before removing this page.");
+        return;
+      }
+      patch({ sections: others, blocks });
+    }
+    return (
+      <>
+        <h2>Profile pages</h2>
+        <small>
+          Visitors scroll through up to five sections. Move blocks between pages
+          in the Blocks tab.
+        </small>
+        {sections.map((title, i) => (
+          <div className="group" key={i}>
+            <div className="row">
+              <b className="grow">
+                Page {i + 1} {i === 0 ? "· Profile" : ""}
+              </b>
+              {i > 0 && (
+                <Button
+                  label={"Remove page " + (i + 1)}
+                  icon={Trash2}
+                  action={() => remove(i)}
+                />
+              )}
+            </div>
+            {i > 0 && (
+              <Field
+                label="Section title"
+                value={title}
+                max={64}
+                change={(v) =>
+                  patch({ sections: sections.map((x, j) => (j === i ? v : x)) })
+                }
+              />
+            )}
+            <small>
+              {p.blocks.filter((b) => sectionOf(b) === i).length} /{" "}
+              {maxSectionBlocks} blocks
+            </small>
+            <button className="plain full" onClick={() => addSectionBlock(i)}>
+              <Plus size={16} />
+              Add block to page {i + 1}
+            </button>
+            <button
+              className="plain full"
+              onClick={() =>
+                document
+                  .querySelector(".screen [data-section='" + i + "']")
+                  ?.scrollIntoView({ block: "start", behavior: "smooth" })
+              }
+            >
+              Preview page {i + 1}
+            </button>
+          </div>
+        ))}
+        <button
+          className="primary full"
+          disabled={sections.length >= maxSections}
+          onClick={() =>
+            patch({ sections: [...sections, "Page " + (sections.length + 1)] })
+          }
+        >
+          <Plus size={17} />
+          Add page ({sections.length}/{maxSections})
+        </button>
+      </>
+    );
+  }
   if (tab === "Links")
     return (
       <>
@@ -603,7 +776,7 @@ export function Panel({
           <div className="row group" key={v.id}>
             <button className="grow truncate" onClick={() => setSelected(i)}>
               <Icon name={v.source} />
-              {v.title || "Untitled"}
+              {v.title || "Untitled"} <small>P{sectionOf(v) + 1}</small>
             </button>
             <Button label="Edit" icon={Pencil} action={() => setSelected(i)} />
             {actions(p.blocks, i, (blocks) => patch({ blocks }))}
@@ -632,6 +805,47 @@ export function Panel({
         max={64}
         value={b.title}
         change={(title) => set({ title })}
+      />
+      <label>
+        Page
+        <select
+          value={sectionOf(b)}
+          onChange={(e) => set({ section: Number(e.target.value) })}
+        >
+          {sectionsOf(p).map((title, i) => (
+            <option
+              key={i}
+              value={i}
+              disabled={
+                sectionOf(b) !== i &&
+                p.blocks.filter((x) => sectionOf(x) === i).length >=
+                  maxSectionBlocks
+              }
+            >
+              {i + 1} · {title || "Profile"}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Field
+        label="Block description / paragraph"
+        area
+        max={4000}
+        value={b.text || ""}
+        change={(text) => set({ text })}
+      />
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={!!b.wide}
+          onChange={(e) => set({ wide: e.target.checked })}
+        />{" "}
+        Full-width block
+      </label>
+      <AlignButtons
+        label="Block text alignment"
+        value={b.textAlign || "left"}
+        change={(textAlign) => set({ textAlign })}
       />
       {b.source && (
         <>
@@ -694,6 +908,24 @@ export function Panel({
             change={(v) => set({ [k]: v })}
           />
         ))}
+        <label>
+          Border color
+          <input
+            type="color"
+            value={b.borderColor || p.accent}
+            onChange={(e) => set({ borderColor: e.target.value })}
+          />
+        </label>
+        <label>
+          Border thickness ({b.borderWidth ?? 1}px)
+          <input
+            type="range"
+            min="0"
+            max="12"
+            value={b.borderWidth ?? 1}
+            onChange={(e) => set({ borderWidth: Number(e.target.value) })}
+          />
+        </label>
       </details>
       {b.items.map((it, i) => {
         const update = (props) =>

@@ -51,7 +51,18 @@ export const positions = [
   "Top center",
   "Top right",
 ];
-export const frames = ["None", "Glow", "Fire", "Water", "Electricity"];
+export const frames = [
+  "None",
+  "Glow",
+  "Fire",
+  "Water",
+  "Electricity",
+  "Neon",
+  "Prism",
+  "Dashed",
+  "Double",
+  "Pulse",
+];
 export const themes = ["Dusk", "Aurora", "Ember", "Ocean", "Midnight", "Solid"];
 export const layouts = ["List", "Gallery", "Spotlight"];
 export const fresh = () => ({
@@ -100,14 +111,9 @@ export function gates(p, paid) {
   if (p.seoTitle || p.description || p.shareImage) used.add("seo");
   if (p.scene === "Aurora" || p.lettering === "Rainbow") used.add("effects");
   if (p.gradient || p.swap || p.cursor) used.add("advanced");
+  if (p.sections?.length > 1) used.add("pages");
   if (p.left || p.right) used.add("edges");
   if (p.banner) used.add("banner");
-  if (
-    p.heading !== "System" ||
-    p.body !== "System" ||
-    p.blocks.some((b) => b.heading || b.body)
-  )
-    used.add("fonts");
   for (const f of [p.frame, ...p.blocks.map((b) => b.frame)])
     if (f && f !== "None") used.add(f.toLowerCase());
   if (p.blocks.some((b) => !b.source)) used.add("custom");

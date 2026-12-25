@@ -10,7 +10,7 @@ import {
   Briefcase,
 } from "lucide-react";
 import { SiDiscord } from "react-icons/si";
-import { brands } from "./extras";
+import { brands, alignment } from "./extras";
 import { Icon } from "./Page";
 export function useDiscord(p) {
   const [info, set] = useState();
@@ -108,14 +108,16 @@ export function Social({ l, p, src, edit }) {
 export function Details({ p, stats }) {
   return (
     <>
-      <div className="facts">
-        {p.showUid && <span>UID {stats.uid ?? "—"}</span>}
-        {p.showViews && (
-          <span>
-            <Eye size={15} />
-            {(stats.views || 0).toLocaleString()}
-          </span>
-        )}
+      <div
+        className={"facts profile-text " + p.textEffect.replaceAll(" ", "-")}
+        style={{
+          justifyContent: {
+            left: "flex-start",
+            center: "center",
+            right: "flex-end",
+          }[alignment(p, "factsAlign")],
+        }}
+      >
         {p.location && (
           <span>
             <MapPin size={15} />
@@ -183,7 +185,10 @@ export function Bio({ p, live }) {
     };
   }, [live, p.animated]);
   return line ? (
-    <p style={{ minHeight: "1.5em" }}>
+    <p
+      className={"profile-text " + p.textEffect.replaceAll(" ", "-")}
+      style={{ minHeight: "1.5em", textAlign: alignment(p, "bioAlign") }}
+    >
       {p.typewriter && motion ? [...line].slice(0, n).join("") + "│" : line}
     </p>
   ) : null;

@@ -25,7 +25,7 @@ Run npm ci, npm test, npm run build and npm start. Open http://localhost:3000. R
 
 Create a single Stripe one-time price. Set STRIPE_PRICE_ID, STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET. Send checkout.session.completed and checkout.session.async_payment_succeeded to https://g6.gg/api/webhook. Confirm a test payment updates g6_lifetime and replaying the webhook is harmless before entering live keys. The return URL alone never grants access. Refunds and disputes require manual entitlement review.
 
-PREMIUM_FEATURES is a comma-separated list of fire, water, electricity, glow, fonts, custom, banner and edges. Monetization is off unless MONETIZATION_ENABLED=true is explicitly set. In free beta checkout is disabled, customization gates are empty, and Image Host is available to verified accounts. When monetization is enabled, defaults are fire,water,electricity,layouts,typewriter,seo,advanced,effects,fonts. Existing environment overrides continue to take precedence. Set an empty string for all-free publishing. Changes apply at next publication. Editors can try effects before buying. Checkout is unavailable until configured. Disable all gates during a free beta.
+PREMIUM_FEATURES is a comma-separated feature list. Custom fonts are always free. Monetization is off unless MONETIZATION_ENABLED=true is explicitly set. In free beta checkout is disabled, customization gates are empty, and Image Host is available to verified accounts. When monetization is enabled, defaults are fire,water,electricity,layouts,typewriter,seo,advanced,effects,pages. Existing environment overrides continue to take precedence. Set an empty string for all-free publishing. Changes apply at next publication. Editors can try effects before buying. Checkout is unavailable until configured. Disable all gates during a free beta.
 
 ## Testing
 
@@ -46,3 +46,9 @@ Image Host shares are public by link, independent of profile publishing. Up to 2
 Use the Vite preset and Node 24. Vite builds the static editor into dist. The api/g6.js function handles the Express API, shared content and profile metadata through vercel.json rewrites. The standalone entry point remains npm start for local and Azure use.
 
 Without Supabase settings, the editor starts in guest mode. To enable persistence, set SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and SUPABASE_SECRET_KEY in the Vercel production environment, set SITE_URL to the production origin and allow that origin in Supabase Auth. Keep secrets server-side. Redeploy after changing variables. Vercel function payload limits apply to uploads and responses even when the standalone server accepts larger files.
+
+### Profile pages and legal hosts
+
+Profiles support up to five vertically scrolling sections, with 24 blocks per section and 60 overall. The first section holds the profile identity; additional sections can have titles and custom blocks. Existing profile JSON remains compatible. All fonts and profile pages are free during the beta. The public leaderboard lists at most 100 published profiles, ranked by recorded views, and excludes profiles that hide views or opt out of listing.
+
+Attach `privacy.g6.gg` and `terms.g6.gg` to the same Vercel project (or bind them to the same app after Azure migration). The hostname selects the legal page at its root; the main site also supports /privacy and /terms. On Azure, these hosts need their own HTTPS bindings. The terms page is intentionally a placeholder; review the privacy policy and complete the terms before public launch.

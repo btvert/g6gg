@@ -32,11 +32,11 @@ const paid = !monetization
   ? []
   : (
       e.PREMIUM_FEATURES ??
-      "fire,water,electricity,layouts,typewriter,seo,advanced,effects,fonts"
+      "fire,water,electricity,layouts,typewriter,seo,advanced,effects,pages"
     )
       .split(",")
       .map((s) => s.trim())
-      .filter(Boolean);
+      .filter((x) => x && x !== "fonts");
 const app = express();
 if (e.WEBSITE_SITE_NAME || e.VERCEL) app.set("trust proxy", 1);
 app.use(
@@ -127,7 +127,7 @@ app.post(
 app.use(
   "/api",
   rateLimit({ windowMs: 60000, limit: 150 }),
-  express.json({ limit: "512kb" }),
+  express.json({ limit: "3500kb" }),
   (req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
@@ -174,6 +174,11 @@ async function pictures(owner, p) {
   if (error) throw error;
   return Object.fromEntries(ids.map((id, i) => [id, data[i].signedUrl]));
 }
+app.get("/api/leaderboard", async (req, res) => {
+  if (!db) return res.json({ profiles: [] });
+  const { data } = await db.rpc("g6_leaderboard").throwOnError();
+  res.json({ profiles: data });
+});
 app.get("/api/page/:handle", async (req, res) => {
   if (!db) return fail(res, "Publishing is not configured.", 503);
   const { data } = await db
@@ -327,10 +332,14 @@ app.post(
         throw Error();
       bytes = await img
         .rotate()
-        .resize(query.cursor ? 32 : 1920, query.cursor ? 32 : 1920, {
-          fit: "inside",
-          withoutEnlargement: true,
-        })
+        .resize(
+          query.cursor ? 32 : query.favicon ? 128 : 1920,
+          query.cursor ? 32 : query.favicon ? 128 : 1920,
+          {
+            fit: "inside",
+            withoutEnlargement: true,
+          },
+        )
         .webp({ quality: 88 })
         .toBuffer();
     } catch {

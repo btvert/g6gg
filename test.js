@@ -37,7 +37,6 @@ test("paywalls include both global and individual overrides", () => {
   assert.deepEqual(gates(p, ["water", "custom", "fonts", "fire"]), [
     "water",
     "custom",
-    "fonts",
   ]);
   assert.deepEqual(gates(p, []), []);
 });
@@ -76,6 +75,8 @@ for (const monetization of [false, true])
             id: owner,
             email_confirmed_at: confirmed ? new Date().toISOString() : null,
           });
+        if (req.url.startsWith("/rest/v1/rpc/g6_leaderboard"))
+          return json([{ handle: "nova", name: "Nova", views: 42 }]);
         if (req.url.startsWith("/rest/v1/g6_verifications"))
           return json(verified ? [{ owner }] : []);
         if (req.url.startsWith("/rest/v1/g6_hosts")) {
@@ -151,6 +152,10 @@ for (const monetization of [false, true])
       const auth = { Authorization: "Bearer fake" };
       const config = await (await fetch(url + "config")).json();
       assert.equal(config.monetization, monetization);
+      assert.deepEqual(await (await fetch(url + "leaderboard")).json(), {
+        profiles: [{ handle: "nova", name: "Nova", views: 42 }],
+      });
+      assert(!config.paid.includes("fonts"));
       if (!monetization) {
         assert.deepEqual(config.paid, []);
         assert.equal(config.checkout, false);
@@ -390,4 +395,46 @@ test("Turnstile requires server verification with a successful response for this
     await checkCaptcha("proof", env, "signup", reply("www.g6.gg", true)),
     true,
   );
+});
+
+test("multi-page customization is backwards compatible and bounded", () => {
+  const p = {
+    ...fresh(),
+    sections: ["", "Projects", "About"],
+    nameColor: "#abcdef",
+    avatarRadius: 5,
+    avatarBorderWidth: 12,
+    nameAlign: "right",
+    factsAlign: "left",
+    bioAlign: "center",
+    glowText: true,
+    glowName: true,
+    glowNameColor: "#112233",
+    glowTextColor: "#ffaa33",
+    textEffect: "Neon",
+    favicon: "media:" + crypto.randomUUID(),
+  };
+  p.blocks.push({
+    ...block(),
+    section: 2,
+    frame: "Prism",
+    borderColor: "#ffffff",
+    borderWidth: 6,
+    textAlign: "center",
+  });
+  const parsed = profile.parse(p);
+  assert.deepEqual(parsed, p);
+  assert(media(parsed).includes(p.favicon));
+  assert.deepEqual(gates(p, ["fonts", "pages"]), ["pages"]);
+  assert.deepEqual(gates(p, ["fonts"]), []);
+  for (const invalid of [
+    { sections: ["1", "2", "3", "4", "5", "6"] },
+    { avatarRadius: 51 },
+    { avatarBorderWidth: 21 },
+    { nameAlign: "justify" },
+    { favicon: "https://i.scdn.co/test" },
+    { sections: [""] },
+    { blocks: Array.from({ length: 25 }, () => ({ ...block(), section: 1 })) },
+  ])
+    assert(!profile.safeParse({ ...p, ...invalid }).success);
 });

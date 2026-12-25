@@ -1,4 +1,4 @@
-import { routes } from "./routes.js";
+import { reserved } from "./routes.js";
 import { resolveTxt } from "node:dns/promises";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -65,6 +65,15 @@ export function shareRoutes(app, db, storage) {
   });
   // Never serve the account application on user-controlled share origins.
   app.use((req, res, next) => {
+    if (["privacy.g6.gg", "terms.g6.gg"].includes(req.hostname)) {
+      if (req.method !== "GET" && req.method !== "HEAD")
+        return res.sendStatus(404);
+      if (req.path === "/" || req.path === "/privacy" || req.path === "/terms")
+        return res.sendFile("index.html", { root: "dist" });
+      if (req.path === "/logo.png" || req.path.startsWith("/assets/"))
+        return next();
+      return res.sendStatus(404);
+    }
     if (
       site &&
       req.hostname !== site &&
@@ -74,22 +83,29 @@ export function shareRoutes(app, db, storage) {
       return res.sendStatus(404);
     next();
   });
-  app.get("/social-card/:handle", limit, async (req, res) => {
-    if (!db) return res.sendStatus(404);
-    const { data } = await db
-      .from("g6_pages")
-      .select("owner,published")
-      .eq("handle", req.params.handle)
-      .maybeSingle()
-      .throwOnError();
-    const id = data?.published?.shareImage;
-    if (!id?.startsWith("media:")) return res.sendStatus(404);
-    const image = await storage.download(
-      data.owner + "/" + id.slice(6) + ".webp",
-    );
-    if (image.error) return res.sendStatus(404);
-    res.type("image/webp").send(Buffer.from(await image.data.arrayBuffer()));
-  });
+  app.get(
+    ["/social-card/:handle", "/profile-icon/:handle"],
+    limit,
+    async (req, res) => {
+      if (!db) return res.sendStatus(404);
+      const { data } = await db
+        .from("g6_pages")
+        .select("owner,published")
+        .eq("handle", req.params.handle)
+        .maybeSingle()
+        .throwOnError();
+      const id = req.path.startsWith("/profile-icon/")
+        ? data?.published?.favicon
+        : data?.published?.shareImage;
+      if (!id?.startsWith("media:")) return res.sendStatus(404);
+      const image = await storage.download(
+        data.owner + "/" + id.slice(6) + ".webp",
+      );
+      if (image.error) return res.sendStatus(404);
+      res.set("Cache-Control", "no-cache");
+      res.type("image/webp").send(Buffer.from(await image.data.arrayBuffer()));
+    },
+  );
 }
 export function gallery(app, db, storage, freeBeta = false) {
   app.use("/api/host", async (req, res, next) => {
@@ -233,7 +249,7 @@ const escape = (s) =>
 export async function metadata(db, req, res) {
   const html = await readFile("dist/index.html", "utf8");
   const handle = req.params.handle.toLowerCase();
-  if (!db || routes.includes(handle) || !/^[a-z0-9_]{3,24}$/.test(handle))
+  if (!db || reserved.includes(handle) || !/^[a-z0-9_]{3,24}$/.test(handle))
     return res.send(html);
   const { data } = await db
     .from("g6_pages")
@@ -266,6 +282,12 @@ export async function metadata(db, req, res) {
   res.send(
     html
       .replace(/<meta name="description"[^>]*>/, "")
+      .replace(
+        /<link rel="icon"[^>]*>/,
+        p.favicon?.startsWith("media:")
+          ? '<link rel="icon" href="/profile-icon/' + handle + '">'
+          : '<link rel="icon" href="/logo.png">',
+      )
       .replace(/<title>.*?<\/title>/, () => tags.join("\n")),
   );
 }
