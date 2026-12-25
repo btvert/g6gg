@@ -725,22 +725,13 @@ main {
   max-height: 300px;
   object-fit: contain;
 }
-.Glow {
-  border-color: #dfaaff;
-  box-shadow:
-    0 0 18px #ba70ff,
-    inset 0 0 14px #ba70ff66;
-}
-.Fire {
-  border-color: #ffbd51;
+.frame-target.Fire {
   animation: flame 0.7s alternate infinite;
 }
-.Water {
-  border-color: #70eaff;
+.frame-target.Water {
   animation: ripple 3s ease-in-out infinite;
 }
-.Electricity {
-  border-color: #ceceff;
+.frame-target.Electricity {
   animation: arc 1.7s steps(1) infinite;
 }
 @keyframes flame {
@@ -1487,12 +1478,6 @@ nav .current {
 .profile-name.Pulse {
   animation: pulse 3s ease-in-out infinite;
 }
-.Neon.profile-name,
-.Neon.profile-text {
-  text-shadow:
-    0 0 4px currentColor,
-    0 0 15px currentColor;
-}
 .Outline.profile-name,
 .Outline.profile-text {
   -webkit-text-stroke: 1px currentColor;
@@ -1504,24 +1489,18 @@ nav .current {
     2px 2px var(--tint),
     4px 4px #100f25;
 }
-.card.Neon {
-  border-color: var(--tint);
-  box-shadow:
-    0 0 12px var(--tint),
-    inset 0 0 9px var(--tint);
-}
-.card.Prism {
+.frame-target.Prism {
   border-color: #ad80ff;
   animation: g6prism 5s linear infinite;
 }
-.card.Dashed {
+.frame-target.Dashed {
   border-style: dashed;
 }
-.card.Double {
+.frame-target.Double {
   border-style: double;
   border-width: 4px;
 }
-.card.Pulse {
+.frame-target.Pulse {
   border-color: var(--tint);
   animation: g6borderpulse 3s ease-in-out infinite;
 }
@@ -1653,4 +1632,114 @@ nav .current {
   margin: 12px 0;
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+/* A single border treatment for the identity panel and content cards. */
+.identity.framed {
+  border: 1px solid #ffffff30;
+  border-radius: var(--corner);
+  padding: 22px;
+  max-width: 680px;
+  margin-inline: auto;
+}
+:is(.identity, .card).frame-target {
+  border-width: var(--frame-width, 1px);
+  border-color: var(--frame-color, #ffffff30);
+}
+.frame-target.Glow {
+  border-color: var(--frame-color, #dfaaff);
+  box-shadow:
+    0 0 18px var(--frame-color, #ba70ff),
+    inset 0 0 14px
+      color-mix(in srgb, var(--frame-color, #ba70ff) 40%, transparent);
+}
+.frame-target.Fire {
+  border-color: var(--frame-color, #ffbd51);
+}
+.frame-target.Water {
+  border-color: var(--frame-color, #70eaff);
+}
+.frame-target.Electricity {
+  border-color: var(--frame-color, #ceceff);
+}
+.frame-target.Prism {
+  border-color: var(--frame-color, #ad80ff);
+}
+.frame-target.Double {
+  border-width: var(--frame-width, 4px);
+}
+.frame-target.Pulse {
+  border-color: var(--frame-color, var(--tint));
+}
+.frame-target.None {
+  border-color: var(--frame-color, #ffffff30);
+}
+
+.frame-target .bolt,
+.frame-target .particles {
+  z-index: 2;
+}
+
+/* Spotlight with a single image becomes a full-bleed cover. Separate media
+   clipping keeps border glows/particles visible outside the card. */
+.card.image-cover {
+  isolation: isolate;
+  min-height: clamp(240px, 34cqw, 460px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  text-shadow: 0 2px 10px #000c;
+}
+.image-cover .cover-media {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  z-index: -1;
+}
+.image-cover .cover-media img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.image-cover .cover-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #0001 0%, #0004 35%, #000d 100%);
+  pointer-events: none;
+}
+.image-cover .cardtitle {
+  margin-bottom: 6px;
+}
+.image-cover .Spotlight a {
+  align-items: var(--block-align, flex-start);
+  text-align: inherit;
+}
+.image-cover .Spotlight a:empty,
+.image-cover .Spotlight a:not([href]):has(b:empty):not(:has(small)) {
+  display: none;
+}
+.image-cover .Spotlight b:empty {
+  display: none;
+}
+.image-cover .Spotlight small {
+  display: block;
+  opacity: 0.95;
+}
+.image-cover .block-text {
+  margin-top: 4px;
+}
+.image-cover .cover-media[href]:hover {
+  filter: none;
+}
+
+.shineName .profile-name.Retro-shadow,
+.shineName .profile-name.Outline {
+  filter: drop-shadow(0 0 5px var(--name-glow));
+}
+.shineText .profile-text.Retro-shadow,
+.shineText .profile-text.Outline {
+  filter: drop-shadow(0 0 5px var(--text-glow));
 }

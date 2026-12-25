@@ -5,6 +5,7 @@ import {
   sectionOf,
   alignment,
   avatarRoundness,
+  normalizeAppearance,
 } from "./extras.js";
 import {
   FaLinkedin,
@@ -172,7 +173,7 @@ export function useFonts(page) {
   }, [page]);
 }
 export function Page({ page, images, edit, avatar, stats = {}, live = false }) {
-  const p = { ...defaults(), ...page };
+  const p = normalizeAppearance({ ...defaults(), ...page });
   const info = useDiscord(p);
   const sections = sectionsOf(p),
     refs = useRef([]),
@@ -221,7 +222,19 @@ export function Page({ page, images, edit, avatar, stats = {}, live = false }) {
       .filter((l) => l.position === pos && (l.mode === "Text" ? l.text : l.url))
       .map((l, j) => <Social key={j} {...{ l, p, src, edit }} />);
   useFonts(p);
-  const src = (x) => images[x] || (!x.startsWith("media:") ? x : "");
+  const src = (x) =>
+    !x ? "" : images[x] || (!x.startsWith("media:") ? x : "");
+  const coverOf = (b) =>
+    b.layout === "Spotlight" && b.items.length === 1
+      ? src(b.items[0].image)
+      : "";
+  const borderStyle = (b) => ({
+    "--frame-color": b?.borderColor || p.frameColor || undefined,
+    "--frame-width":
+      (b?.borderWidth ?? p.frameWidth) === undefined
+        ? undefined
+        : (b?.borderWidth ?? p.frameWidth) + "px",
+  });
   const layer = (x) =>
     src(x) ? { backgroundImage: 'url("' + src(x) + '")' } : {};
   const link = (url, content, key) => (
@@ -323,7 +336,19 @@ export function Page({ page, images, edit, avatar, stats = {}, live = false }) {
           >
             {section === 0 ? (
               <div className="section-intro">
-                <div className="identity">
+                <div
+                  className={
+                    "identity frame-target " +
+                    p.frame +
+                    (p.frame !== "None" ||
+                    p.frameColor ||
+                    p.frameWidth !== undefined
+                      ? " framed"
+                      : "")
+                  }
+                  style={borderStyle()}
+                >
+                  <Effect type={p.frame} />
                   <div className="portrait">
                     {p.decoration && info?.decoration && (
                       <img
@@ -400,17 +425,14 @@ export function Page({ page, images, edit, avatar, stats = {}, live = false }) {
                     <article
                       key={b.id}
                       className={
-                        "card " +
+                        "card frame-target " +
                         (b.frame || p.frame) +
-                        (b.wide ? " wide-block" : "")
+                        (b.wide ? " wide-block" : "") +
+                        (coverOf(b) ? " image-cover" : "")
                       }
                       style={{
                         fontFamily: font(b.body || p.body),
-                        borderWidth:
-                          b.borderWidth === undefined
-                            ? undefined
-                            : b.borderWidth + "px",
-                        borderColor: b.borderColor || undefined,
+                        ...borderStyle(b),
                         textAlign: b.textAlign || undefined,
                         "--block-align": {
                           left: "flex-start",
@@ -425,6 +447,24 @@ export function Page({ page, images, edit, avatar, stats = {}, live = false }) {
                       }}
                       onClick={() => edit?.(i)}
                     >
+                      {coverOf(b) && (
+                        <a
+                          className="cover-media"
+                          aria-label={
+                            b.items[0].name || b.title || "Featured image"
+                          }
+                          href={
+                            !edit &&
+                            /^https:\/\//i.test(b.items[0].url || b.url)
+                              ? b.items[0].url || b.url
+                              : undefined
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <img src={coverOf(b)} alt="" loading="lazy" />
+                        </a>
+                      )}
                       <Effect type={b.frame || p.frame} />
                       <div
                         className="cardtitle"
@@ -445,7 +485,7 @@ export function Page({ page, images, edit, avatar, stats = {}, live = false }) {
                           link(
                             it.url,
                             <>
-                              {it.image && src(it.image) && (
+                              {!coverOf(b) && it.image && src(it.image) && (
                                 <img
                                   loading="lazy"
                                   alt=""

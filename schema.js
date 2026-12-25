@@ -24,14 +24,31 @@ import {
 } from "./model.js";
 const str = (n) => z.string().max(n),
   color = str(7).regex(/^#[0-9a-f]{6}$/i);
-const url = str(1024).refine(
+export function normalizeLink(value) {
+  const s = value.trim();
+  // A hostname with an optional path, query, fragment or port is shorthand
+  // for HTTPS. Never repair explicit schemes, credentials or relative URLs.
+  return /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::[0-9]{1,5})?(?:[/?#][^\s]*)?$/i.test(
+    s,
+  )
+    ? "https://" + s
+    : s;
+}
+const httpsLink = str(1024).refine(
   (s) =>
     !s ||
     (/^https:\/\//i.test(s) &&
+      !/[\s\\]/.test(s) &&
       URL.canParse(s) &&
       !new URL(s).username &&
       !new URL(s).password),
+  { message: "Enter a valid HTTPS link or a domain such as g6.gg." },
 );
+const url = z.string().transform(normalizeLink).pipe(httpsLink);
+const socialUrl = z
+  .string()
+  .transform(normalizeLink)
+  .pipe(httpsLink.or(str(270).regex(/^mailto:[^\s?@]+@[^\s?@]+$/i)));
 const image = str(1024).refine(
   (s) =>
     !s ||
@@ -51,6 +68,8 @@ export const profile = z
       .regex(/^(?:media:[a-f0-9-]{36})?$/)
       .optional(),
     nameColor: color.or(z.literal("")).optional(),
+    frameColor: color.or(z.literal("")).optional(),
+    frameWidth: z.int().min(0).max(12).optional(),
     avatarBorderColor: color.optional(),
     avatarBorderWidth: z.int().min(0).max(20).optional(),
     avatarRadius: z.int().min(0).max(50).nullable().optional(),
@@ -119,7 +138,7 @@ export const profile = z
           label: str(60).optional(),
           text: str(256).optional(),
           mode: z.enum(["Link", "Text"]).optional(),
-          url: url.or(str(270).regex(/^mailto:[^\s?@]+@[^\s?@]+$/i)),
+          url: socialUrl,
         }),
       )
       .max(64),
@@ -168,6 +187,33 @@ export const profile = z
       }
     }
   });
+export function validationMessage(issue, page) {
+  const [group, index, ...rest] = issue.path;
+  const field = rest.at(-1) || group || "profile";
+  if (group === "blocks" && typeof index === "number") {
+    const b = page?.blocks?.[index];
+    const label =
+      "Block " +
+      (index + 1) +
+      (typeof b?.title === "string" && b.title.trim()
+        ? " (“" + b.title.slice(0, 64) + "”)"
+        : "");
+    const item =
+      rest[0] === "items" && typeof rest[1] === "number"
+        ? " → item " + (rest[1] + 1)
+        : "";
+    return label + item + " → " + field + ": " + issue.message;
+  }
+  return (
+    (group === "links" && typeof index === "number"
+      ? "Social link " + (index + 1) + " → " + field
+      : group === "tracks" && typeof index === "number"
+        ? "Audio track " + (index + 1) + " → " + field
+        : String(field)) +
+    ": " +
+    issue.message
+  );
+}
 export function publishable(p) {
   return (
     validHandle(p.handle) &&

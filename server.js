@@ -5,7 +5,7 @@ import { rateLimit } from "express-rate-limit";
 import { createClient } from "@supabase/supabase-js";
 import Stripe from "stripe";
 import sharp from "sharp";
-import { profile, media, publishable } from "./schema.js";
+import { profile, media, publishable, validationMessage } from "./schema.js";
 import { gates } from "./model.js";
 import { lookup } from "./providers.js";
 import { randomUUID } from "node:crypto";
@@ -256,11 +256,16 @@ app.get("/api/me", async ({ owner }, res) => {
 });
 app.post("/api/save", async ({ owner, body }, res) => {
   const p = profile.safeParse(body?.page);
-  if (!p.success)
-    return fail(
-      res,
-      "Check your links (HTTPS only), artwork and field lengths.",
-    );
+  if (!p.success) {
+    const issue = p.error.issues[0];
+    return res
+      .status(400)
+      .json({
+        error: validationMessage(issue, body?.page),
+        code: "invalid_profile",
+        path: issue.path,
+      });
+  }
   const row = { owner, draft: p.data, updated_at: new Date() };
   if (body.publish) {
     if (!publishable(p.data))

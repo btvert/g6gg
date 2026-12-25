@@ -63,6 +63,7 @@ export const frames = [
   "Double",
   "Pulse",
 ];
+export const frameChoices = frames.filter((frame) => frame !== "Neon");
 export const themes = ["Dusk", "Aurora", "Ember", "Ocean", "Midnight", "Solid"];
 export const layouts = ["List", "Gallery", "Spotlight"];
 export const fresh = () => ({

@@ -30,6 +30,10 @@ export async function api(path, data) {
     .json()
     .catch(() => ({ error: "Server unavailable. Try again shortly." }));
   if (!r.ok || v.error)
-    throw Object.assign(Error(v.error), { code: v.code, status: r.status });
+    throw Object.assign(Error(v.error), {
+      code: v.code,
+      status: r.status,
+      path: v.path,
+    });
   return v;
 }

@@ -65,6 +65,46 @@ export const lettering = [
   "Outline",
   "Retro shadow",
 ];
+// Neon was an independent glow effect in older profiles. Keep it readable,
+// but migrate it to the one glow control without changing the user's color.
+export const textEffects = lettering.filter((effect) => effect !== "Neon");
+export function normalizeAppearance(page) {
+  const p = { ...page };
+  for (const [effect, glow, color, ink] of [
+    ["lettering", "glowName", "glowNameColor", p.nameColor || p.ink],
+    ["textEffect", "glowText", "glowTextColor", p.ink],
+  ]) {
+    if (p[effect] !== "Neon") continue;
+    p[effect] = "None";
+    if (!p[glow]) p[color] = ink || "#ffffff";
+    p[glow] = true;
+  }
+  const accent = (p.swap ? p.surface : p.accent) || "#b49aff";
+  if (p.frame === "Neon") {
+    p.frame = "Glow";
+    p.frameColor ||= accent;
+  }
+  if (Array.isArray(p.blocks))
+    p.blocks = p.blocks.map((b) =>
+      b.frame === "Neon"
+        ? { ...b, frame: "Glow", borderColor: b.borderColor || accent }
+        : b,
+    );
+  return p;
+}
+export function defaultFrameColor(frame, accent) {
+  return (
+    {
+      Glow: "#dfaaff",
+      Fire: "#ffbd51",
+      Water: "#70eaff",
+      Electricity: "#ceceff",
+      Prism: "#ad80ff",
+      Pulse: accent,
+      Neon: accent,
+    }[frame] || "#999999"
+  );
+}
 export const alignments = ["left", "center", "right"];
 export const maxSections = 5;
 export const maxBlocks = 60;
@@ -114,6 +154,7 @@ export function defaults() {
     factsAlign: "",
     bioAlign: "",
     socialsAlign: "",
+    frameColor: "",
     glowNameColor: "",
     glowTextColor: "",
     textEffect: "None",

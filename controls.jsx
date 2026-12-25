@@ -3,7 +3,8 @@ import {
   switches,
   profileLayouts,
   scenery,
-  lettering,
+  textEffects,
+  defaultFrameColor,
   alignments,
   alignment,
   avatarRoundness,
@@ -29,7 +30,7 @@ import {
 } from "lucide-react";
 import {
   families,
-  frames,
+  frameChoices,
   layouts,
   positions,
   socials,
@@ -206,7 +207,11 @@ export function Panel({
         type="color"
         value={
           p[k] ||
-          (k === "nameColor" || k === "glowTextColor" ? p.ink : p.accent)
+          (k === "nameColor" || k === "glowTextColor"
+            ? p.ink
+            : k === "frameColor"
+              ? defaultFrameColor(p.frame, p.swap ? p.surface : p.accent)
+              : p.accent)
         }
         onChange={(e) => patch({ [k]: e.target.value })}
       />
@@ -378,7 +383,9 @@ export function Panel({
         {field("location", "Location")}
         {field("pronouns", "Pronouns", 40)}
         {field("occupation", "Occupation")}
-        {toggles("showUid", "showViews", "leaderboard", "badges")}
+        {toggles("showUid", "showViews")}
+        {p.showViews && toggles("leaderboard")}
+        {toggles("badges")}
         <details>
           <summary>
             Discord widgets <ChevronDown size={16} />
@@ -441,8 +448,13 @@ export function Panel({
         <h2>Design</h2>
         {select("layout", "Profile layout", profileLayouts)}
         {select("scene", "Background effects", scenery)}
-        {select("lettering", "Name effects", lettering)}
-        {select("textEffect", "Profile text effects", lettering)}
+        <h3>Text appearance</h3>
+        {select("lettering", "Name style", textEffects)}
+        {toggles("glowName")}
+        {p.glowName && color("glowNameColor", "Name glow color")}
+        {select("textEffect", "Profile text style", textEffects)}
+        {toggles("glowText")}
+        {p.glowText && color("glowTextColor", "Text glow color")}
         <h3>Avatar</h3>
         {color("avatarBorderColor", "Border color")}
         {range("avatarBorderWidth", "Border thickness", " px", 20)}
@@ -474,7 +486,7 @@ export function Panel({
           />
         ))}
 
-        {toggles("typewriter", "panel")}
+        {toggles("typewriter")}
         {p.typewriter && (
           <details open>
             <summary>Typewriter lines</summary>
@@ -508,6 +520,7 @@ export function Panel({
         {file("cursor", "Custom cursor")}
         <small>Use a small square image for the pointer.</small>
         <h3>Profile & block style</h3>
+        {p.layout === "Classic" && !p.gradient && toggles("panel")}
         {range("blur", "Profile blur", " px", 80)}
         {range("radius", "Corner radius", " px", 48)}
         {range("opacity", "Opacity", "%", 100)}
@@ -518,18 +531,38 @@ export function Panel({
           Match name to text color
         </button>
         {color("accent", "Accent color")}
-        {color("iconColor", "Icon color")}
+        {color(
+          "iconColor",
+          p.mono ? "Social icon color" : "Fallback social icon color",
+        )}
         {toggles("gradient", "swap", "mono")}
-        <h3>Glow settings</h3>
-        {toggles("glowName", "glowText", "glowLinks", "glowBadges")}
-        {color("glowNameColor", "Name glow color")}
-        {color("glowTextColor", "Text glow color")}
+        <h3>Icons & badges</h3>
+        {toggles("glowLinks")}
+        {p.badges && toggles("glowBadges")}
+        <h3>Borders</h3>
         <Select
-          label="Frame effect"
-          options={frames}
+          label="Profile and block border effect"
+          options={frameChoices}
           value={p.frame}
           change={(frame) => patch({ frame })}
         />
+        {color("frameColor", "Default border color")}
+        <button
+          className="plain full"
+          onClick={() => patch({ frameColor: "", frameWidth: undefined })}
+        >
+          Use effect defaults
+        </button>
+        {range(
+          "frameWidth",
+          "Default border thickness",
+          " px",
+          12,
+          p.frameWidth ?? (p.frame === "Double" ? 4 : 1),
+        )}
+        <small>
+          Applies to the main profile and all blocks unless overridden.
+        </small>
         <hr />
         <h3>Typography</h3>
         <Select
@@ -834,14 +867,16 @@ export function Panel({
         value={b.text || ""}
         change={(text) => set({ text })}
       />
-      <label className="row">
-        <input
-          type="checkbox"
-          checked={!!b.wide}
-          onChange={(e) => set({ wide: e.target.checked })}
-        />{" "}
-        Full-width block
-      </label>
+      {p.layout === "Classic" && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={!!b.wide}
+            onChange={(e) => set({ wide: e.target.checked })}
+          />{" "}
+          Full-width block
+        </label>
+      )}
       <AlignButtons
         label="Block text alignment"
         value={b.textAlign || "left"}
@@ -884,7 +919,7 @@ export function Panel({
       )}
       <Field
         label="Optional link"
-        hint="https://…"
+        hint="g6.gg or https://…"
         value={b.url}
         max={1024}
         change={(url) => set({ url })}
@@ -895,6 +930,12 @@ export function Panel({
         value={b.layout}
         change={(layout) => set({ layout })}
       />
+      {b.layout === "Spotlight" && (
+        <small>
+          A single item with a cover image fills the entire block, with text
+          over the image.
+        </small>
+      )}
       <details>
         <summary>
           Fonts & frame <ChevronDown size={16} />
@@ -904,7 +945,7 @@ export function Panel({
             key={k}
             label={["Title font", "Text font", "Frame"][i]}
             value={b[k]}
-            options={["", ...(i === 2 ? frames : families)]}
+            options={["", ...(i === 2 ? frameChoices : families)]}
             change={(v) => set({ [k]: v })}
           />
         ))}
@@ -912,20 +953,43 @@ export function Panel({
           Border color
           <input
             type="color"
-            value={b.borderColor || p.accent}
+            value={
+              b.borderColor ||
+              p.frameColor ||
+              defaultFrameColor(
+                b.frame || p.frame,
+                p.swap ? p.surface : p.accent,
+              )
+            }
             onChange={(e) => set({ borderColor: e.target.value })}
           />
         </label>
         <label>
-          Border thickness ({b.borderWidth ?? 1}px)
+          Border thickness (
+          {b.borderWidth ??
+            p.frameWidth ??
+            ((b.frame || p.frame) === "Double" ? 4 : 1)}
+          px)
           <input
             type="range"
             min="0"
             max="12"
-            value={b.borderWidth ?? 1}
+            value={
+              b.borderWidth ??
+              p.frameWidth ??
+              ((b.frame || p.frame) === "Double" ? 4 : 1)
+            }
             onChange={(e) => set({ borderWidth: Number(e.target.value) })}
           />
         </label>
+        <button
+          className="plain full"
+          onClick={() =>
+            set({ borderColor: undefined, borderWidth: undefined })
+          }
+        >
+          Use default border color and thickness
+        </button>
       </details>
       {b.items.map((it, i) => {
         const update = (props) =>
@@ -961,7 +1025,7 @@ export function Panel({
               label="Optional link"
               value={it.url}
               max={1024}
-              hint="https://…"
+              hint="g6.gg or https://…"
               change={(url) => update({ url })}
             />
           </div>

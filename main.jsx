@@ -4,6 +4,7 @@ import {
   sectionsOf,
   maxBlocks,
   maxSectionBlocks,
+  normalizeAppearance,
 } from "./extras";
 import { Host, Buy } from "./Host";
 import { Images, Music, Layers } from "lucide-react";
@@ -37,6 +38,7 @@ import { Panel, Button } from "./controls.jsx";
 import { Legal, Leaderboard } from "./PublicExtras.jsx";
 import { Home } from "./Home";
 import { Account } from "./Account";
+import { profile, validationMessage } from "./schema.js";
 import { routes, validHandle } from "./routes";
 import "./style.css";
 import "./site.css";
@@ -114,6 +116,10 @@ function Studio() {
         location.assign("/dashboard");
         return;
       }
+      if (e.path?.[0] === "blocks" && typeof e.path[1] === "number")
+        navigate("Blocks", e.path[1]);
+      else if (e.path?.[0] === "links") navigate("Links");
+      else if (e.path?.[0] === "tracks") navigate("Audio");
       toast(e.message);
     } finally {
       working(false);
@@ -171,7 +177,7 @@ function Studio() {
       updateStats(v);
       live(v.handle);
       setImages(v.images);
-      const page = { ...fresh(), ...v.page };
+      const page = normalizeAppearance({ ...fresh(), ...v.page });
       const claim = sessionStorage.getItem("g6-claim");
       if (query.has("claim") && validHandle(claim || "")) {
         page.handle = claim;
@@ -257,7 +263,25 @@ function Studio() {
       open("Premium");
       return false;
     }
-    let next = structuredClone(p);
+    let next = normalizeAppearance(structuredClone(p));
+    const check = structuredClone(next);
+    for (const [obj, k] of assets(check)) {
+      const file = files.current.get(obj[k]);
+      if (file)
+        obj[k] =
+          (file.type === "audio/mpeg" ? "audio:" : "media:") + obj[k].slice(6);
+    }
+    function validate(value) {
+      const result = profile.safeParse(value);
+      if (!result.success) {
+        const issue = result.error.issues[0];
+        throw Object.assign(Error(validationMessage(issue, value)), {
+          path: issue.path,
+        });
+      }
+      return result.data;
+    }
+    validate(check);
     const refs = assets(next);
     for (const id of new Set(refs.map(([obj, k]) => obj[k]))) {
       const file = files.current.get(id);
@@ -275,6 +299,7 @@ function Studio() {
       setImages((old) => ({ ...old, [result.id]: result.src }));
       for (const [obj, k] of refs) if (obj[k] === id) obj[k] = result.id;
     }
+    next = validate(next);
     const result = await api("save", { page: next, publish });
     updateStats((old) => ({ ...old, uid: result.uid, views: result.views }));
     set(next);
@@ -301,7 +326,7 @@ function Studio() {
         !past.current.length ||
         confirm("Load your saved page? Cancel keeps your current edits.")
       ) {
-        const loadedPage = { ...fresh(), ...v.page };
+        const loadedPage = normalizeAppearance({ ...fresh(), ...v.page });
         set(loadedPage);
         mark(loadedPage);
         past.current = [];

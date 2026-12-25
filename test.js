@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fresh, block, gates, item, listening, families } from "./model.js";
-import { profile, publishable, media } from "./schema.js";
+import { profile, publishable, media, validationMessage } from "./schema.js";
 import { spawn } from "node:child_process";
 import Stripe from "stripe";
 import http from "node:http";
+import { readFileSync } from "node:fs";
+import { normalizeAppearance, textEffects } from "./extras.js";
 
 test("blank page and valid, unique publication handle format", () => {
   const p = profile.parse(fresh());
@@ -102,6 +104,21 @@ for (const monetization of [false, true])
           }
           return json(premium ? [{ owner }] : []);
         }
+        if (req.url.startsWith("/storage/v1/object/sign/")) {
+          const parts = JSON.parse(raw);
+          if (parts.paths)
+            return json(
+              parts.paths.map((path) => ({
+                path,
+                signedURL: "/object/sign/g6-media/" + path + "?token=test",
+              })),
+            );
+          return json({
+            signedURL: "/object/sign/g6-media/cover.webp?token=test",
+          });
+        }
+        if (req.url.startsWith("/storage/v1/object/g6-media/"))
+          return json({ Key: req.url.split("/storage/v1/object/")[1] });
         if (req.url.startsWith("/rest/v1/g6_pages")) {
           if (["POST", "PATCH"].includes(req.method)) {
             page = { ...page, ...JSON.parse(raw) };
@@ -246,6 +263,42 @@ for (const monetization of [false, true])
       );
       const publicData = await (await fetch(url + "page/nova")).json();
       assert.deepEqual(publicData.page, p);
+      // Reproduce a project with local artwork, a bare-domain link and page 2.
+      const upload = await fetch(url + "upload", {
+        method: "POST",
+        headers: { ...auth, "Content-Type": "image/png" },
+        body: readFileSync("public/logo.png"),
+      });
+      assert.equal(upload.status, 200);
+      const image = (await upload.json()).id;
+      const project = {
+        ...block("", "G6.GG", "Spotlight"),
+        section: 1,
+        wide: true,
+        url: " g6.gg ",
+        items: [{ ...item(), image, url: "www.g6.gg/studio" }],
+      };
+      const expanded = { ...p, sections: ["", "Projects"], blocks: [project] };
+      const bad = structuredClone(expanded);
+      bad.blocks[0].items[0].url = "javascript:alert(1)";
+      const rejected = await post("save", { page: bad, publish: true }, auth);
+      assert.equal(rejected.status, 400);
+      const issue = await rejected.json();
+      assert.deepEqual(issue.path, ["blocks", 0, "items", 0, "url"]);
+      assert.match(issue.error, /Block 1.*G6.GG.*item 1.*HTTPS/);
+      assert.equal(
+        (await post("save", { page: expanded, publish: true }, auth)).status,
+        200,
+      );
+      const published = await (await fetch(url + "page/nova")).json();
+      assert.equal(published.page.blocks[0].url, "https://g6.gg");
+      assert.equal(
+        published.page.blocks[0].items[0].url,
+        "https://www.g6.gg/studio",
+      );
+      assert.equal(published.page.blocks[0].items[0].image, image);
+      assert.equal(published.page.blocks[0].section, 1);
+      assert.ok(published.images[image]);
       assert.equal(publicData.page.bio, "");
       assert(!publicData.owner);
       assert.equal((await post("unpublish", {}, auth)).status, 200);
@@ -437,4 +490,68 @@ test("multi-page customization is backwards compatible and bounded", () => {
     { blocks: Array.from({ length: 25 }, () => ({ ...block(), section: 1 })) },
   ])
     assert(!profile.safeParse({ ...p, ...invalid }).success);
+});
+
+test("legacy Neon settings migrate to one glow control without losing color or disabling frames", () => {
+  const p = {
+    ...fresh(),
+    lettering: "Neon",
+    nameColor: "#aabbcc",
+    textEffect: "Neon",
+    glowText: true,
+    glowTextColor: "#ffeeaa",
+    frame: "Neon",
+    blocks: [
+      { ...block(), frame: "Neon" },
+      { ...block(), frame: "Water" },
+    ],
+  };
+  const n = normalizeAppearance(p);
+  assert.equal(n.lettering, "None");
+  assert(n.glowName);
+  assert.equal(n.glowNameColor, "#aabbcc");
+  assert.equal(n.textEffect, "None");
+  assert(n.glowText);
+  assert.equal(n.glowTextColor, "#ffeeaa");
+  assert.equal(n.frame, "Glow");
+  assert.equal(n.frameColor, p.accent);
+  assert.equal(n.blocks[0].frame, "Glow");
+  assert.equal(n.blocks[1].frame, "Water");
+  assert(!textEffects.includes("Neon"));
+  assert(profile.safeParse(n).success);
+});
+test("project links accept domains but still reject unsafe schemes and credentials", () => {
+  const p = {
+    ...fresh(),
+    sections: ["", "Projects"],
+    blocks: [
+      {
+        ...block("", "G6.GG", "Spotlight"),
+        section: 1,
+        url: " g6.gg ",
+        items: [{ ...item(), url: "www.g6.gg/path?q=1" }],
+      },
+    ],
+  };
+  assert.equal(profile.parse(p).blocks[0].url, "https://g6.gg");
+  assert.equal(
+    profile.parse(p).blocks[0].items[0].url,
+    "https://www.g6.gg/path?q=1",
+  );
+  for (const url of [
+    "javascript:alert(1)",
+    "http://g6.gg",
+    "https://user:password@g6.gg",
+    "//g6.gg",
+    "g6.gg@evil.example",
+    "https://example.com\\evil",
+  ]) {
+    const bad = { ...p, blocks: [{ ...p.blocks[0], url }] };
+    const v = profile.safeParse(bad);
+    assert(!v.success, url);
+    assert.match(
+      validationMessage(v.error.issues[0], bad),
+      /Block 1.*G6.GG.*url.*HTTPS/,
+    );
+  }
 });
