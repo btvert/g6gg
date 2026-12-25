@@ -371,14 +371,16 @@ function Studio() {
         <div className="row tools">
           {!preview && (
             <>
-              <button
-                title="Lifetime Premium"
-                className="gold"
-                onClick={() => open("Premium")}
-              >
-                <Crown size={17} />
-                <span>Premium</span>
-              </button>
+              {config.monetization && (
+                <button
+                  title="Lifetime Premium"
+                  className="gold"
+                  onClick={() => open("Premium")}
+                >
+                  <Crown size={17} />
+                  <span>Premium</span>
+                </button>
+              )}
               <Button
                 icon={saved === p ? CloudCheck : Save}
                 label="Save draft"
@@ -681,22 +683,28 @@ function Studio() {
                   </a>
                 </form>
               ))}
-            {modal === "Premium" && (
-              <>
+            {modal === "Premium" &&
+              (!config.monetization ? (
                 <p>
-                  {premium
-                    ? "Lifetime Premium is active on your account."
-                    : "One payment. Lifetime access on this account."}
+                  All customization and Image Host features are free during
+                  beta.
                 </p>
-                <p>
-                  {config.paid.length
-                    ? "Premium features include " + config.paid.join(", ")
-                    : "All features are currently free."}
-                </p>
-                <small>Includes the exclusive Premium badge.</small>
-                <Buy product="premium" owned={premium} buy={buy} />
-              </>
-            )}
+              ) : (
+                <>
+                  <p>
+                    {premium
+                      ? "Lifetime Premium is active on your account."
+                      : "One payment. Lifetime access on this account."}
+                  </p>
+                  <p>
+                    {config.paid.length
+                      ? "Premium features include " + config.paid.join(", ")
+                      : "All features are currently free."}
+                  </p>
+                  <small>Includes the exclusive Premium badge.</small>
+                  <Buy product="premium" owned={premium} buy={buy} />
+                </>
+              ))}
             {modal === "Published" && (
               <>
                 <a href={"/" + published} target="_blank">

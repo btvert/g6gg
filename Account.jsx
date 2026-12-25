@@ -475,7 +475,9 @@ function Overview({ user, info }) {
           [LayoutDashboard, "Overview", "/dashboard"],
           [Palette, "Customize", "/studio"],
           [Link2, "Links", "/studio?tab=Links"],
-          [Crown, "Premium", "/studio?tab=Premium"],
+          ...(config.monetization
+            ? [[Crown, "Premium", "/studio?tab=Premium"]]
+            : []),
           [Image, "Image Host", "/studio?tab=Host"],
           [SiDiscord, "Discord", community],
         ].map(([I, t, h]) => (
@@ -508,7 +510,15 @@ function Overview({ user, info }) {
             [AtSign, "Username", p.handle || "Unset"],
             [Fingerprint, "UID", info.uid ?? "—"],
             [Eye, "Profile views", (info.views || 0).toLocaleString()],
-            [Crown, "Plan", info.premium ? "Premium" : "Free"],
+            [
+              Crown,
+              "Plan",
+              !config.monetization
+                ? "Free beta"
+                : info.premium
+                  ? "Premium"
+                  : "Free",
+            ],
           ].map(([I, t, v]) => (
             <div key={t}>
               <I size={18} />

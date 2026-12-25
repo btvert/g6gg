@@ -19,6 +19,7 @@ const db =
         auth: { persistSession: false, autoRefreshToken: false },
       })
     : null;
+const monetization = e.MONETIZATION_ENABLED === "true";
 const stripe =
   db &&
   e.STRIPE_SECRET_KEY &&
@@ -27,13 +28,15 @@ const stripe =
   e.SITE_URL
     ? new Stripe(e.STRIPE_SECRET_KEY)
     : null;
-const paid = (
-  e.PREMIUM_FEATURES ??
-  "fire,water,electricity,layouts,typewriter,seo,advanced,effects,fonts"
-)
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
+const paid = !monetization
+  ? []
+  : (
+      e.PREMIUM_FEATURES ??
+      "fire,water,electricity,layouts,typewriter,seo,advanced,effects,fonts"
+    )
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
 const app = express();
 if (e.WEBSITE_SITE_NAME || e.VERCEL) app.set("trust proxy", 1);
 app.use(
@@ -112,7 +115,7 @@ app.post(
             .from(isHost ? "g6_hosts" : "g6_lifetime")
             .upsert(
               { owner: s.client_reference_id, checkout_id: s.id },
-              { onConflict: "owner", ignoreDuplicates: true },
+              { onConflict: "owner", ignoreDuplicates: !isHost },
             )
             .throwOnError();
         }
@@ -135,9 +138,10 @@ app.get("/api/config", (req, res) =>
     ...options(e, db),
     url: db ? url : null,
     key: db ? key : null,
+    monetization,
     paid,
-    checkout: !!stripe && !!e.STRIPE_PRICE_ID,
-    hostCheckout: !!stripe && !!e.STRIPE_HOST_PRICE_ID,
+    checkout: monetization && !!stripe && !!e.STRIPE_PRICE_ID,
+    hostCheckout: monetization && !!stripe && !!e.STRIPE_HOST_PRICE_ID,
     spotify: e.SPOTIFY_CLIENT_ID,
     Steam: !!e.STEAM_API_KEY,
     SoundCloud: !!(e.SOUNDCLOUD_CLIENT_ID && e.SOUNDCLOUD_CLIENT_SECRET),
@@ -187,7 +191,7 @@ app.get("/api/page/:handle", async (req, res) => {
           .data
       : 0,
     premium: await premium(data.owner),
-    hasHost: !!(await host(db, data.owner)),
+    hasHost: !!(await host(db, data.owner))?.checkout_id,
     images: await images(data.owner, data.published),
   });
 });
@@ -239,7 +243,7 @@ app.get("/api/me", async ({ owner }, res) => {
     page: data?.draft,
     uid: data?.uid,
     views: data?.views,
-    hasHost: !!(await host(db, owner)),
+    hasHost: !monetization || !!(await host(db, owner))?.checkout_id,
     handle: data?.handle,
     images: data ? await images(owner, data.draft) : {},
     premium: await premium(owner),
@@ -281,7 +285,7 @@ app.post("/api/unpublish", async ({ owner }, res) => {
     .throwOnError();
   res.json({ ok: true });
 });
-gallery(app, db, storage);
+gallery(app, db, storage, !monetization);
 app.post(
   "/api/audio",
   rateLimit({ windowMs: 60000, limit: 8 }),
@@ -364,7 +368,8 @@ app.post(
 app.post("/api/checkout", async ({ owner: buyer, body }, res) => {
   const product = body?.product === "host" ? "host" : "premium";
   const price = product === "host" ? e.STRIPE_HOST_PRICE_ID : e.STRIPE_PRICE_ID;
-  if (!stripe || !price) return fail(res, "Checkout disabled.", 503);
+  if (!monetization || !stripe || !price)
+    return fail(res, "Checkout disabled.", 503);
   let owner = buyer;
   if (body?.gift) {
     if (!/^[a-z0-9_]{3,24}$/.test(body.gift))
@@ -378,7 +383,11 @@ app.post("/api/checkout", async ({ owner: buyer, body }, res) => {
     if (!data) return fail(res, "Published recipient not found.");
     owner = data.owner;
   }
-  if (product === "host" ? await host(db, owner) : await premium(owner))
+  if (
+    product === "host"
+      ? (await host(db, owner))?.checkout_id
+      : await premium(owner)
+  )
     return fail(res, "Already activated for this account.");
   const session = await stripe.checkout.sessions.create(
     {

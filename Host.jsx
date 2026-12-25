@@ -60,16 +60,20 @@ export function Host({ user, stats, run, open, buy, toast }) {
             Share images and plain text with permanent links. Track views,
             organize your gallery and connect a domain.
           </p>
-          <h3>Lifetime access</h3>
+          <h3>
+            {config.monetization ? "Lifetime access" : "Free during beta"}
+          </h3>
           <small>
-            One payment includes the Image Host badge. Separate from Premium.
+            {config.monetization
+              ? "One payment includes the Image Host badge. Separate from Premium."
+              : "Sign in to upload images and create shareable text pastes."}
           </small>
           {!user && (
             <button className="plain full" onClick={() => open("Account")}>
               Sign in
             </button>
           )}
-          <Buy product="host" buy={buy} />
+          {config.monetization && <Buy product="host" buy={buy} />}
         </>
       ) : (
         <>
@@ -234,10 +238,12 @@ export function Host({ user, stats, run, open, buy, toast }) {
               </div>
             );
           })}
-          <details>
-            <summary>Gift Image Host</summary>
-            <Buy product="host" owned buy={buy} />
-          </details>
+          {config.monetization && (
+            <details>
+              <summary>Gift Image Host</summary>
+              <Buy product="host" owned buy={buy} />
+            </details>
+          )}
         </>
       )}
     </>

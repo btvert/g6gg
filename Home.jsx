@@ -22,7 +22,7 @@ import {
   Sparkles,
   Image as Picture,
 } from "lucide-react";
-import { auth } from "./api";
+import { auth, config } from "./api";
 import { validHandle } from "./routes";
 export const community = "https://discord.gg/hCFpfkVPB3";
 export function Brand() {
@@ -300,22 +300,39 @@ export function Home() {
       </section>
       <section className="wrap" id="pricing">
         <div className="kicker">Pricing</div>
-        <h2>Start free. Upgrade when you want.</h2>
+        <h2>
+          {config.monetization
+            ? "Start free. Upgrade when you want."
+            : "All features are free during beta."}
+        </h2>
         <div className="plans">
           {plans.map(([title, I, desc, items, label, href], i) => (
             <article key={title}>
               <I />
-              <h3>{title}</h3>
-              <strong>{!i ? "$0" : "Lifetime"}</strong>
-              <p>{desc}</p>
+              <h3>
+                {!config.monetization && i === 1 ? "Customization" : title}
+              </h3>
+              <strong>{!config.monetization || !i ? "$0" : "Lifetime"}</strong>
+              <p>
+                {!config.monetization && i === 2
+                  ? "Share images and text for free."
+                  : desc}
+              </p>
               {items.map((x) => (
                 <div className="benefit" key={x}>
                   <Check size={16} />
-                  {x}
+                  {!config.monetization && x === "Premium badge and layouts"
+                    ? "Profile layouts"
+                    : x}
                 </div>
               ))}
-              <a className={i === 1 ? "cta" : "soft"} href={href}>
-                {label}
+              <a
+                className={i === 1 ? "cta" : "soft"}
+                href={
+                  !config.monetization && i === 1 ? "/studio?tab=Design" : href
+                }
+              >
+                {!config.monetization && i === 1 ? "Open studio" : label}
                 <ArrowRight size={16} />
               </a>
             </article>
@@ -331,7 +348,11 @@ export function Home() {
               {q}
               <ChevronDown size={18} />
             </summary>
-            <p>{a}</p>
+            <p>
+              {!config.monetization && q === "Do I need Premium for Image Host?"
+                ? "Image Host and all profile customization are free during beta."
+                : a}
+            </p>
           </details>
         ))}
         <a className="try" href={community}>

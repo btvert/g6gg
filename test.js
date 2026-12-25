@@ -56,163 +56,197 @@ test("Spotify exports count both history formats and ignore podcasts", () => {
   assert.equal(a[2].items[0].name, "3.0 h");
   assert.throws(() => listening([]));
 });
-test("server gates publishing and rejects unsigned and unpaid checkout", async (t) => {
-  const owner = crypto.randomUUID();
-  let verified = true,
-    confirmed = true,
-    premium = false,
-    page = null;
-  const mock = http.createServer(async (req, res) => {
-    res.setHeader("Content-Type", "application/json");
-    let raw = "";
-    for await (const c of req) raw += c;
-    const json = (v) => res.end(JSON.stringify(v));
-    if (req.url === "/auth/v1/user")
-      return json({
-        id: owner,
-        email_confirmed_at: confirmed ? new Date().toISOString() : null,
+for (const monetization of [false, true])
+  test(
+    "server publishing and checkout policy (monetization=" + monetization + ")",
+    async (t) => {
+      const owner = crypto.randomUUID();
+      let verified = true,
+        confirmed = true,
+        premium = false,
+        page = null,
+        hostAccount = null;
+      const mock = http.createServer(async (req, res) => {
+        res.setHeader("Content-Type", "application/json");
+        let raw = "";
+        for await (const c of req) raw += c;
+        const json = (v) => res.end(JSON.stringify(v));
+        if (req.url === "/auth/v1/user")
+          return json({
+            id: owner,
+            email_confirmed_at: confirmed ? new Date().toISOString() : null,
+          });
+        if (req.url.startsWith("/rest/v1/g6_verifications"))
+          return json(verified ? [{ owner }] : []);
+        if (req.url.startsWith("/rest/v1/g6_hosts")) {
+          if (req.method === "POST")
+            hostAccount = {
+              domain: null,
+              challenge: "fake",
+              checkout_id: null,
+            };
+          return json(hostAccount ? [hostAccount] : []);
+        }
+        if (req.url.startsWith("/rest/v1/g6_shares")) {
+          if (req.method === "HEAD") {
+            res.setHeader("content-range", "0-0/0");
+            return res.end();
+          }
+          return json([]);
+        }
+        if (req.url.startsWith("/rest/v1/g6_lifetime")) {
+          if (req.method === "POST") {
+            premium = true;
+            return json([]);
+          }
+          return json(premium ? [{ owner }] : []);
+        }
+        if (req.url.startsWith("/rest/v1/g6_pages")) {
+          if (["POST", "PATCH"].includes(req.method)) {
+            page = { ...page, ...JSON.parse(raw) };
+            return json([]);
+          }
+          return json(page ? [page] : []);
+        }
+        res.writeHead(404);
+        res.end();
       });
-    if (req.url.startsWith("/rest/v1/g6_verifications"))
-      return json(verified ? [{ owner }] : []);
-    if (req.url.startsWith("/rest/v1/g6_hosts")) return json([]);
-    if (req.url.startsWith("/rest/v1/g6_lifetime")) {
-      if (req.method === "POST") {
-        premium = true;
-        return json([]);
+      await new Promise((r) => mock.listen(0, "127.0.0.1", r));
+      const port = 31000 + Math.floor(Math.random() * 2000);
+      const child = spawn(process.execPath, ["server.js"], {
+        env: {
+          ...process.env,
+          PORT: String(port),
+          SUPABASE_URL: "http://127.0.0.1:" + mock.address().port,
+          SUPABASE_SECRET_KEY: "secret-fake",
+          SUPABASE_PUBLISHABLE_KEY: "pk-fake",
+          SITE_URL: "https://example.test",
+          MONETIZATION_ENABLED: String(monetization),
+          PREMIUM_FEATURES: "fire,fonts",
+          STRIPE_SECRET_KEY: "sk_test_fake",
+          STRIPE_PRICE_ID: "price_fake",
+          STRIPE_WEBHOOK_SECRET: "whsec_fake",
+        },
+        stdio: "inherit",
+      });
+      t.after(() => {
+        child.kill();
+        mock.close();
+      });
+      const url = "http://127.0.0.1:" + port + "/api/";
+      for (let i = 0; i < 60; i++) {
+        try {
+          await fetch(url + "config");
+          break;
+        } catch {
+          await new Promise((r) => setTimeout(r, 100));
+        }
       }
-      return json(premium ? [{ owner }] : []);
-    }
-    if (req.url.startsWith("/rest/v1/g6_pages")) {
-      if (["POST", "PATCH"].includes(req.method)) {
-        page = { ...page, ...JSON.parse(raw) };
-        return json([]);
+      const post = (path, data, headers = {}) =>
+        fetch(url + path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...headers },
+          body: JSON.stringify(data),
+        });
+      const auth = { Authorization: "Bearer fake" };
+      const config = await (await fetch(url + "config")).json();
+      assert.equal(config.monetization, monetization);
+      if (!monetization) {
+        assert.deepEqual(config.paid, []);
+        assert.equal(config.checkout, false);
       }
-      return json(page ? [page] : []);
-    }
-    res.writeHead(404);
-    res.end();
-  });
-  await new Promise((r) => mock.listen(0, "127.0.0.1", r));
-  const port = 31000 + Math.floor(Math.random() * 2000);
-  const child = spawn(process.execPath, ["server.js"], {
-    env: {
-      ...process.env,
-      PORT: String(port),
-      SUPABASE_URL: "http://127.0.0.1:" + mock.address().port,
-      SUPABASE_SECRET_KEY: "secret-fake",
-      SUPABASE_PUBLISHABLE_KEY: "pk-fake",
-      SITE_URL: "https://example.test",
-      STRIPE_SECRET_KEY: "sk_test_fake",
-      STRIPE_PRICE_ID: "price_fake",
-      STRIPE_WEBHOOK_SECRET: "whsec_fake",
+      verified = false;
+      assert.equal(
+        (await (await post("save", {}, auth)).json()).code,
+        "activation_required",
+      );
+      assert.equal((await post("activate", {}, auth)).status, 503);
+      assert.equal((await post("signup-ticket", {})).status, 503);
+      verified = true;
+      confirmed = false;
+      assert.equal((await post("save", {}, auth)).status, 403);
+      confirmed = true;
+      const p = {
+        ...fresh(),
+        handle: "nova",
+        frame: "Fire",
+        location: "NJ",
+        scene: "Stars",
+        seoTitle: "<script>bad</script>",
+        links: [
+          {
+            icon: "Website",
+            url: "",
+            mode: "Text",
+            text: "test",
+            position: "Below bio",
+          },
+        ],
+      };
+      assert.equal(
+        (
+          await post(
+            "host/paste",
+            { paste: "private", title: "Unauthorized" },
+            auth,
+          )
+        ).status,
+        monetization ? 403 : 200,
+      );
+      assert.equal((await post("audio", {}, auth)).status, 400);
+      assert.equal(
+        (await post("checkout", { product: "host" }, auth)).status,
+        503,
+      );
+      assert.equal((await post("save", { page: p })).status, 401);
+      assert.equal(
+        (await post("save", { page: p, publish: true }, auth)).status,
+        monetization ? 403 : 200,
+      );
+      assert.equal((await post("save", { page: p }, auth)).status, 200);
+      assert.equal(
+        (await fetch(url + "page/nova")).status,
+        monetization ? 404 : 200,
+      );
+      const event = {
+        type: "checkout.session.completed",
+        data: {
+          object: {
+            id: "cs_fake",
+            metadata: { g6: owner },
+            client_reference_id: owner,
+            mode: "payment",
+            payment_status: "paid",
+          },
+        },
+      };
+      assert.equal((await post("webhook", event)).status, 400);
+      const sign = () => ({
+        "stripe-signature": Stripe.webhooks.generateTestHeaderString({
+          payload: JSON.stringify(event),
+          secret: "whsec_fake",
+        }),
+      });
+      event.data.object.payment_status = "unpaid";
+      assert.equal((await post("webhook", event, sign())).status, 200);
+      assert(!premium);
+      premium = true; // simulate the entitlement after fulfillment, without contacting Stripe
+      assert.equal(
+        (await post("save", { page: p, publish: true }, auth)).status,
+        200,
+      );
+      assert.equal(
+        (await post("save", { page: { ...p, bio: "private" } }, auth)).status,
+        200,
+      );
+      const publicData = await (await fetch(url + "page/nova")).json();
+      assert.deepEqual(publicData.page, p);
+      assert.equal(publicData.page.bio, "");
+      assert(!publicData.owner);
+      assert.equal((await post("unpublish", {}, auth)).status, 200);
+      assert.equal((await fetch(url + "page/nova")).status, 404);
     },
-    stdio: "inherit",
-  });
-  t.after(() => {
-    child.kill();
-    mock.close();
-  });
-  const url = "http://127.0.0.1:" + port + "/api/";
-  for (let i = 0; i < 60; i++) {
-    try {
-      await fetch(url + "config");
-      break;
-    } catch {
-      await new Promise((r) => setTimeout(r, 100));
-    }
-  }
-  const post = (path, data, headers = {}) =>
-    fetch(url + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(data),
-    });
-  const auth = { Authorization: "Bearer fake" };
-  verified = false;
-  assert.equal(
-    (await (await post("save", {}, auth)).json()).code,
-    "activation_required",
   );
-  assert.equal((await post("activate", {}, auth)).status, 503);
-  assert.equal((await post("signup-ticket", {})).status, 503);
-  verified = true;
-  confirmed = false;
-  assert.equal((await post("save", {}, auth)).status, 403);
-  confirmed = true;
-  const p = {
-    ...fresh(),
-    handle: "nova",
-    frame: "Fire",
-    location: "NJ",
-    scene: "Stars",
-    seoTitle: "<script>bad</script>",
-    links: [
-      {
-        icon: "Website",
-        url: "",
-        mode: "Text",
-        text: "test",
-        position: "Below bio",
-      },
-    ],
-  };
-  assert.equal(
-    (
-      await post(
-        "host/paste",
-        { paste: "private", title: "Unauthorized" },
-        auth,
-      )
-    ).status,
-    403,
-  );
-  assert.equal((await post("audio", {}, auth)).status, 400);
-  assert.equal((await post("checkout", { product: "host" }, auth)).status, 503);
-  assert.equal((await post("save", { page: p })).status, 401);
-  assert.equal(
-    (await post("save", { page: p, publish: true }, auth)).status,
-    403,
-  );
-  assert.equal((await post("save", { page: p }, auth)).status, 200);
-  assert.equal((await fetch(url + "page/nova")).status, 404);
-  const event = {
-    type: "checkout.session.completed",
-    data: {
-      object: {
-        id: "cs_fake",
-        metadata: { g6: owner },
-        client_reference_id: owner,
-        mode: "payment",
-        payment_status: "paid",
-      },
-    },
-  };
-  assert.equal((await post("webhook", event)).status, 400);
-  const sign = () => ({
-    "stripe-signature": Stripe.webhooks.generateTestHeaderString({
-      payload: JSON.stringify(event),
-      secret: "whsec_fake",
-    }),
-  });
-  event.data.object.payment_status = "unpaid";
-  assert.equal((await post("webhook", event, sign())).status, 200);
-  assert(!premium);
-  premium = true; // simulate the entitlement after fulfillment, without contacting Stripe
-  assert.equal(
-    (await post("save", { page: p, publish: true }, auth)).status,
-    200,
-  );
-  assert.equal(
-    (await post("save", { page: { ...p, bio: "private" } }, auth)).status,
-    200,
-  );
-  const publicData = await (await fetch(url + "page/nova")).json();
-  assert.deepEqual(publicData.page, p);
-  assert.equal(publicData.page.bio, "");
-  assert(!publicData.owner);
-  assert.equal((await post("unpublish", {}, auth)).status, 200);
-  assert.equal((await fetch(url + "page/nova")).status, 404);
-});
 
 test("customization survives a round trip and limits untrusted inputs", () => {
   const img = "media:" + crypto.randomUUID();

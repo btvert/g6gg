@@ -25,7 +25,7 @@ Run npm ci, npm test, npm run build and npm start. Open http://localhost:3000. R
 
 Create a single Stripe one-time price. Set STRIPE_PRICE_ID, STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET. Send checkout.session.completed and checkout.session.async_payment_succeeded to https://g6.gg/api/webhook. Confirm a test payment updates g6_lifetime and replaying the webhook is harmless before entering live keys. The return URL alone never grants access. Refunds and disputes require manual entitlement review.
 
-PREMIUM_FEATURES is a comma-separated list of fire, water, electricity, glow, fonts, custom, banner and edges. Defaults are fire,water,electricity,layouts,typewriter,seo,advanced,effects,fonts. Existing environment overrides continue to take precedence. Set an empty string for all-free publishing. Changes apply at next publication. Editors can try effects before buying. Checkout is unavailable until configured. Disable all gates during a free beta.
+PREMIUM_FEATURES is a comma-separated list of fire, water, electricity, glow, fonts, custom, banner and edges. Monetization is off unless MONETIZATION_ENABLED=true is explicitly set. In free beta checkout is disabled, customization gates are empty, and Image Host is available to verified accounts. When monetization is enabled, defaults are fire,water,electricity,layouts,typewriter,seo,advanced,effects,fonts. Existing environment overrides continue to take precedence. Set an empty string for all-free publishing. Changes apply at next publication. Editors can try effects before buying. Checkout is unavailable until configured. Disable all gates during a free beta.
 
 ## Testing
 

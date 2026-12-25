@@ -21,7 +21,7 @@ export async function host(db, owner) {
   return (
     await db
       .from("g6_hosts")
-      .select("domain,challenge")
+      .select("domain,challenge,checkout_id")
       .eq("owner", owner)
       .maybeSingle()
       .throwOnError()
@@ -91,10 +91,20 @@ export function shareRoutes(app, db, storage) {
     res.type("image/webp").send(Buffer.from(await image.data.arrayBuffer()));
   });
 }
-export function gallery(app, db, storage) {
+export function gallery(app, db, storage, freeBeta = false) {
   app.use("/api/host", async (req, res, next) => {
     req.hostAccount = await host(db, req.owner);
-    if (!req.hostAccount)
+    if (freeBeta && !req.hostAccount) {
+      await db
+        .from("g6_hosts")
+        .upsert(
+          { owner: req.owner },
+          { onConflict: "owner", ignoreDuplicates: true },
+        )
+        .throwOnError();
+      req.hostAccount = await host(db, req.owner);
+    }
+    if (!req.hostAccount || (!freeBeta && !req.hostAccount.checkout_id))
       return invalid(res, "Image Host membership required.", 403);
     next();
   });
@@ -107,7 +117,8 @@ export function gallery(app, db, storage) {
       .limit(200)
       .throwOnError();
     res.json({
-      ...hostAccount,
+      domain: hostAccount.domain,
+      challenge: hostAccount.challenge,
       domains: origins,
       items: await Promise.all(
         data.map(async ({ paste, ...item }) => ({
